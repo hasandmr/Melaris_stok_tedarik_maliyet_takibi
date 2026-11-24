@@ -9,14 +9,16 @@ import { Badge } from "@/components/ui/badge";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { getProductCount } from "@/lib/products";
 import { listAllSuppliers } from "@/lib/suppliers";
-import { formatMoneyTRY } from "@/lib/format";
+import { getDashboardStockStats } from "@/lib/stock-queries";
+import { formatMoneyTRY, formatNumberTR } from "@/lib/format";
 import Link from "next/link";
 
 export default async function DashboardPage() {
   const profile = await getCurrentProfile();
-  const [suppliers, productCount] = await Promise.all([
+  const [suppliers, productCount, stockStats] = await Promise.all([
     listAllSuppliers(),
     getProductCount(),
+    getDashboardStockStats(),
   ]);
   const admin = isAdmin(profile);
   const activeSuppliers = suppliers.filter((s) => s.is_active);
@@ -54,19 +56,23 @@ export default async function DashboardPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Toplam stok</CardDescription>
-            <CardTitle className="text-3xl">0</CardTitle>
+            <CardTitle className="text-3xl">
+              {formatNumberTR(stockStats.totalQty, 3)}
+            </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            Stok hareketleri Aşama 4
+            Aktif ürünlerin stok adedi
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Stok maliyeti</CardDescription>
-            <CardTitle className="text-3xl">{formatMoneyTRY(0)}</CardTitle>
+            <CardTitle className="text-3xl">
+              {formatMoneyTRY(stockStats.totalCost)}
+            </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            purchase_price × stok
+            Total Fiyat × stok
           </CardContent>
         </Card>
       </div>

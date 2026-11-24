@@ -54,6 +54,7 @@ export type StockMovement = {
   quantity: number;
   unit_price: number;
   total_amount: number;
+  stock_effect?: number | null;
   product_name_snapshot: string;
   note: string | null;
   moved_at: string;
