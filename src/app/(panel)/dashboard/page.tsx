@@ -7,16 +7,19 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
-import { listSuppliers, getSeedSupplierNames } from "@/lib/suppliers";
+import { getProductCount } from "@/lib/products";
+import { listAllSuppliers } from "@/lib/suppliers";
+import { formatMoneyTRY } from "@/lib/format";
+import Link from "next/link";
 
 export default async function DashboardPage() {
   const profile = await getCurrentProfile();
-  const suppliers = await listSuppliers();
+  const [suppliers, productCount] = await Promise.all([
+    listAllSuppliers(),
+    getProductCount(),
+  ]);
   const admin = isAdmin(profile);
-  const names =
-    suppliers.length > 0
-      ? suppliers.map((s) => s.name)
-      : [...getSeedSupplierNames()];
+  const activeSuppliers = suppliers.filter((s) => s.is_active);
 
   return (
     <div className="space-y-6">
@@ -31,19 +34,21 @@ export default async function DashboardPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Toplam ürün</CardDescription>
-            <CardTitle className="text-3xl">0</CardTitle>
+            <CardTitle className="text-3xl">{productCount}</CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            Aktarım Aşama 3’te onayla yapılacak (1.597 aday)
+            {productCount === 0
+              ? "Excel aktarımı: menü → Excel içe aktar"
+              : "Ürünler sayfasından yönetin"}
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Tedarikçi</CardDescription>
-            <CardTitle className="text-3xl">{suppliers.length || names.length}</CardTitle>
+            <CardDescription>Aktif tedarikçi</CardDescription>
+            <CardTitle className="text-3xl">{activeSuppliers.length}</CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            Puffony, Emka, Valery, Konfor, Caretta, Yasin Kaplan
+            Toplam kayıt: {suppliers.length}
           </CardContent>
         </Card>
         <Card>
@@ -58,10 +63,10 @@ export default async function DashboardPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Stok maliyeti</CardDescription>
-            <CardTitle className="text-3xl">₺0,00</CardTitle>
+            <CardTitle className="text-3xl">{formatMoneyTRY(0)}</CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            purchase_price × stok (Total Fiyat)
+            purchase_price × stok
           </CardContent>
         </Card>
       </div>
@@ -70,12 +75,16 @@ export default async function DashboardPage() {
         <Card>
           <CardHeader>
             <CardTitle>Tedarikçiler</CardTitle>
-            <CardDescription>Kayıtlı / seed listesi</CardDescription>
+            <CardDescription>
+              <Link href="/tedarikciler" className="underline-offset-4 hover:underline">
+                Tümünü yönet
+              </Link>
+            </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            {names.map((name) => (
-              <Badge key={name} variant="secondary">
-                {name}
+            {suppliers.map((s) => (
+              <Badge key={s.id} variant={s.is_active ? "secondary" : "outline"}>
+                {s.name}
               </Badge>
             ))}
           </CardContent>
@@ -96,7 +105,14 @@ export default async function DashboardPage() {
               Negatif stok:{" "}
               <span className="font-medium">çıkış tamamen engelli</span>
             </p>
-            <p>Standart stok türleri: giriş, çıkış, iade</p>
+            {admin && (
+              <p>
+                Excel aktarım:{" "}
+                <Link href="/ice-aktar" className="underline-offset-4 hover:underline">
+                  /ice-aktar
+                </Link>
+              </p>
+            )}
           </CardContent>
         </Card>
       </div>

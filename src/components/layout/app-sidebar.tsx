@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   Boxes,
   ClipboardList,
+  FileUp,
   LayoutDashboard,
   Package,
   ScrollText,
@@ -25,6 +26,7 @@ const nav = [
 ];
 
 const adminNav = [
+  { href: "/ice-aktar", label: "Excel içe aktar", icon: FileUp },
   { href: "/kullanicilar", label: "Kullanıcılar", icon: Users },
   { href: "/denetim", label: "Denetim kayıtları", icon: ScrollText },
 ];

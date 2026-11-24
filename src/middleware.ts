@@ -5,20 +5,12 @@ const PUBLIC_PATHS = ["/giris", "/kayit", "/onay-bekleniyor"];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-
-  if (
-    pathname.startsWith("/_next") ||
-    pathname.startsWith("/favicon") ||
-    pathname.includes(".")
-  ) {
-    return NextResponse.next();
-  }
+  const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
 
   const supabaseUrl =
     process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
   const supabaseAnon =
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
-  const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
 
   if (!supabaseUrl || !supabaseAnon) {
     if (!isPublic && pathname !== "/") {
@@ -92,6 +84,10 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    /*
+     * Statik dosyalar matcher dışında; sayfa yollarında nokta olsa bile
+     * oturum kontrolü atlanmaz.
+     */
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|xml|woff2?)$).*)",
   ],
 };
