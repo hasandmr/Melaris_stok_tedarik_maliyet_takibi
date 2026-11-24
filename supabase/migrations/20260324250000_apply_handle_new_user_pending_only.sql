@@ -26,4 +26,15 @@ begin
 end;
 $$;
 
-delete from public.app_settings where key = 'owner_email';
+-- Tablo yoksa (canlıda hiç oluşturulmamışsa) hata vermesin
+do $$
+begin
+  if exists (
+    select 1
+    from information_schema.tables
+    where table_schema = 'public'
+      and table_name = 'app_settings'
+  ) then
+    delete from public.app_settings where key = 'owner_email';
+  end if;
+end $$;

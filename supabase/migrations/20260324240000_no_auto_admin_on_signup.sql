@@ -24,5 +24,15 @@ begin
 end;
 $$;
 
--- Eski owner_email ayarını temizle (varsa)
-delete from public.app_settings where key = 'owner_email';
+-- Eski owner_email ayarını temizle (tablo varsa)
+do $$
+begin
+  if exists (
+    select 1
+    from information_schema.tables
+    where table_schema = 'public'
+      and table_name = 'app_settings'
+  ) then
+    delete from public.app_settings where key = 'owner_email';
+  end if;
+end $$;
