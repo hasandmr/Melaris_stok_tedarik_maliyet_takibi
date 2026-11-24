@@ -5,16 +5,18 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { getCurrentProfile, isAdmin } from "@/lib/auth";
-import { isDemoMode } from "@/lib/env";
-import { getDemoSuppliers } from "@/lib/demo/store";
 import { Badge } from "@/components/ui/badge";
+import { getCurrentProfile, isAdmin } from "@/lib/auth";
+import { listSuppliers, getSeedSupplierNames } from "@/lib/suppliers";
 
 export default async function DashboardPage() {
   const profile = await getCurrentProfile();
-  const demo = isDemoMode();
-  const suppliers = demo ? getDemoSuppliers() : [];
+  const suppliers = await listSuppliers();
   const admin = isAdmin(profile);
+  const names =
+    suppliers.length > 0
+      ? suppliers.map((s) => s.name)
+      : [...getSeedSupplierNames()];
 
   return (
     <div className="space-y-6">
@@ -22,7 +24,6 @@ export default async function DashboardPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
         <p className="text-sm text-muted-foreground">
           Genel stok ve tedarik durumu
-          {demo ? " (örnek veri — Supabase bağlanınca canlı istatistikler)" : ""}
         </p>
       </div>
 
@@ -30,7 +31,7 @@ export default async function DashboardPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Toplam ürün</CardDescription>
-            <CardTitle className="text-3xl">{demo ? "0" : "—"}</CardTitle>
+            <CardTitle className="text-3xl">0</CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
             Aktarım Aşama 3’te onayla yapılacak (1.597 aday)
@@ -39,10 +40,10 @@ export default async function DashboardPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Tedarikçi</CardDescription>
-            <CardTitle className="text-3xl">{suppliers.length || "—"}</CardTitle>
+            <CardTitle className="text-3xl">{suppliers.length || names.length}</CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            Seed: Puffony, Emka, Valery, Konfor, Caretta, Yasin Kaplan
+            Puffony, Emka, Valery, Konfor, Caretta, Yasin Kaplan
           </CardContent>
         </Card>
         <Card>
@@ -69,22 +70,12 @@ export default async function DashboardPage() {
         <Card>
           <CardHeader>
             <CardTitle>Tedarikçiler</CardTitle>
-            <CardDescription>Başlangıç seed listesi</CardDescription>
+            <CardDescription>Kayıtlı / seed listesi</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            {(suppliers.length
-              ? suppliers
-              : [
-                  { id: "1", name: "Puffony" },
-                  { id: "2", name: "Emka" },
-                  { id: "3", name: "Valery" },
-                  { id: "4", name: "Konfor" },
-                  { id: "5", name: "Caretta" },
-                  { id: "6", name: "Yasin Kaplan" },
-                ]
-            ).map((s) => (
-              <Badge key={s.id} variant="secondary">
-                {s.name}
+            {names.map((name) => (
+              <Badge key={name} variant="secondary">
+                {name}
               </Badge>
             ))}
           </CardContent>
@@ -105,9 +96,7 @@ export default async function DashboardPage() {
               Negatif stok:{" "}
               <span className="font-medium">çıkış tamamen engelli</span>
             </p>
-            <p>
-              Standart stok türleri: giriş, çıkış, iade
-            </p>
+            <p>Standart stok türleri: giriş, çıkış, iade</p>
           </CardContent>
         </Card>
       </div>

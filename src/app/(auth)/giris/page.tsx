@@ -1,5 +1,4 @@
 import { LoginForm } from "@/components/auth/login-form";
-import { isDemoMode } from "@/lib/env";
 
 export default function GirisPage() {
   return (
@@ -10,7 +9,7 @@ export default function GirisPage() {
           Melaris yönetim paneline hoş geldiniz.
         </p>
       </div>
-      <LoginForm demoMode={isDemoMode()} />
+      <LoginForm />
     </div>
   );
 }

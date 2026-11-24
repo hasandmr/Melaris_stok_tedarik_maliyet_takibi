@@ -10,20 +10,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const initial: AuthState = {};
 
-export function LoginForm({ demoMode }: { demoMode: boolean }) {
+export function LoginForm() {
   const [state, action, pending] = useActionState(loginAction, initial);
 
   return (
     <form action={action} className="space-y-4">
-      {demoMode && (
-        <Alert>
-          <AlertDescription>
-            Örnek veri modu açık. Deneme:{" "}
-            <span className="font-medium">admin@melaris.local</span> /{" "}
-            <span className="font-medium">admin123</span>
-          </AlertDescription>
-        </Alert>
-      )}
       {state.error && (
         <Alert variant="destructive">
           <AlertDescription>{state.error}</AlertDescription>
@@ -37,7 +28,6 @@ export function LoginForm({ demoMode }: { demoMode: boolean }) {
           type="email"
           autoComplete="email"
           required
-          defaultValue={demoMode ? "admin@melaris.local" : undefined}
         />
       </div>
       <div className="space-y-2">
@@ -48,7 +38,6 @@ export function LoginForm({ demoMode }: { demoMode: boolean }) {
           type="password"
           autoComplete="current-password"
           required
-          defaultValue={demoMode ? "admin123" : undefined}
         />
       </div>
       <Button type="submit" className="w-full" disabled={pending}>
@@ -56,7 +45,10 @@ export function LoginForm({ demoMode }: { demoMode: boolean }) {
       </Button>
       <p className="text-center text-sm text-muted-foreground">
         Hesabınız yok mu?{" "}
-        <Link href="/kayit" className="text-primary underline-offset-4 hover:underline">
+        <Link
+          href="/kayit"
+          className="text-primary underline-offset-4 hover:underline"
+        >
           Kayıt olun
         </Link>
       </p>

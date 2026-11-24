@@ -1,10 +1,8 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { isDemoMode } from "@/lib/env";
-import { DEMO_COOKIE } from "@/lib/demo/store";
+import { isSupabaseConfigured } from "@/lib/env";
 
 const loginSchema = z.object({
   email: z.string().email("Geçerli bir e-posta girin"),
@@ -34,29 +32,14 @@ export async function loginAction(
     return { error: parsed.error.issues[0]?.message ?? "Geçersiz form" };
   }
 
-  const { email, password } = parsed.data;
-
-  if (isDemoMode()) {
-    const cookieStore = await cookies();
-    const normalized = email.trim().toLowerCase();
-    if (normalized === "admin@melaris.local" && password === "admin123") {
-      cookieStore.set(DEMO_COOKIE, "admin", { httpOnly: true, path: "/" });
-      redirect("/dashboard");
-    }
-    if (normalized === "kullanici@melaris.local" && password === "user123") {
-      cookieStore.set(DEMO_COOKIE, "user", { httpOnly: true, path: "/" });
-      redirect("/dashboard");
-    }
-    if (normalized === "bekleyen@melaris.local" && password === "pending123") {
-      cookieStore.set(DEMO_COOKIE, "pending", { httpOnly: true, path: "/" });
-      redirect("/onay-bekleniyor");
-    }
+  if (!isSupabaseConfigured()) {
     return {
       error:
-        "Örnek mod hesapları: admin@melaris.local / admin123 · kullanici@melaris.local / user123 · bekleyen@melaris.local / pending123",
+        "Kimlik doğrulama yapılandırması eksik. Yöneticinizle iletişime geçin.",
     };
   }
 
+  const { email, password } = parsed.data;
   const { createClient } = await import("@/lib/supabase/server");
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -79,14 +62,14 @@ export async function registerAction(
     return { error: parsed.error.issues[0]?.message ?? "Geçersiz form" };
   }
 
-  const { fullName, email, password } = parsed.data;
-
-  if (isDemoMode()) {
-    const cookieStore = await cookies();
-    cookieStore.set(DEMO_COOKIE, "pending", { httpOnly: true, path: "/" });
-    redirect("/onay-bekleniyor");
+  if (!isSupabaseConfigured()) {
+    return {
+      error:
+        "Kimlik doğrulama yapılandırması eksik. Yöneticinizle iletişime geçin.",
+    };
   }
 
+  const { fullName, email, password } = parsed.data;
   const { createClient } = await import("@/lib/supabase/server");
   const supabase = await createClient();
   const { error } = await supabase.auth.signUp({
@@ -103,9 +86,7 @@ export async function registerAction(
 }
 
 export async function logoutAction() {
-  if (isDemoMode()) {
-    const cookieStore = await cookies();
-    cookieStore.delete(DEMO_COOKIE);
+  if (!isSupabaseConfigured()) {
     redirect("/giris");
   }
   const { createClient } = await import("@/lib/supabase/server");

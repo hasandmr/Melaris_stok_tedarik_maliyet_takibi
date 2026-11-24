@@ -1,11 +1,8 @@
-import { isDemoMode } from "@/lib/env";
-import { getDemoProfile } from "@/lib/demo/store";
+import { isSupabaseConfigured } from "@/lib/env";
 import type { Profile } from "@/types/database";
 
 export async function getCurrentProfile(): Promise<Profile | null> {
-  if (isDemoMode()) {
-    return getDemoProfile();
-  }
+  if (!isSupabaseConfigured()) return null;
 
   const { createClient } = await import("@/lib/supabase/server");
   const supabase = await createClient();
@@ -26,12 +23,12 @@ export async function getCurrentProfile(): Promise<Profile | null> {
 
 export function canAccessPanel(profile: Profile | null): boolean {
   return Boolean(
-    profile &&
-      profile.is_active &&
-      profile.status === "approved",
+    profile && profile.is_active && profile.status === "approved",
   );
 }
 
 export function isAdmin(profile: Profile | null): boolean {
-  return Boolean(profile && canAccessPanel(profile) && profile.role === "admin");
+  return Boolean(
+    profile && canAccessPanel(profile) && profile.role === "admin",
+  );
 }

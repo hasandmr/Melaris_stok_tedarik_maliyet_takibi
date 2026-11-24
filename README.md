@@ -18,21 +18,13 @@ Web tabanlı yönetim paneli (Next.js, TypeScript, Tailwind, shadcn/ui, Supabase
 ```bash
 npm install
 cp .env.example .env.local
-# Supabase bilgilerini doldurun VEYA boş bırakıp örnek veri modunu kullanın
+# Supabase URL, anon key ve service_role key değerlerini doldurun
 npm run dev
 ```
 
 Varsayılan geliştirme adresi: [http://127.0.0.1:3457](http://127.0.0.1:3457)
 
-### Örnek veri modu (Supabase yokken)
-
-`NEXT_PUBLIC_SUPABASE_URL` tanımlı değilse uygulama örnek moda düşer:
-
-| E-posta | Şifre | Rol |
-|---------|-------|-----|
-| admin@melaris.local | admin123 | Yönetici |
-| kullanici@melaris.local | user123 | Standart |
-| bekleyen@melaris.local | pending123 | Onay bekleyen |
+Kimlik doğrulama yalnızca Supabase Auth ile yapılır; kodda sabit demo şifre yoktur.
 
 ### Supabase kurulumu
 

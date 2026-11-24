@@ -18,12 +18,6 @@ export function isSupabaseConfigured(): boolean {
   return Boolean(readPublicSupabaseUrl() && readPublicAnonKey());
 }
 
-export function isDemoMode(): boolean {
-  if (process.env.MELARIS_DEMO_MODE === "true") return true;
-  if (process.env.MELARIS_DEMO_MODE === "false") return false;
-  return !isSupabaseConfigured();
-}
-
 export function getSupabaseEnv() {
   const url = readPublicSupabaseUrl();
   const anonKey = readPublicAnonKey();

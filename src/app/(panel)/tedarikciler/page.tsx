@@ -1,6 +1,4 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getDemoSuppliers } from "@/lib/demo/store";
-import { isDemoMode } from "@/lib/env";
 import {
   Table,
   TableBody,
@@ -10,9 +8,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { listSuppliers } from "@/lib/suppliers";
 
-export default function TedarikcilerPage() {
-  const suppliers = isDemoMode() ? getDemoSuppliers() : getDemoSuppliers();
+export default async function TedarikcilerPage() {
+  const suppliers = await listSuppliers();
 
   return (
     <div className="space-y-6">
@@ -36,19 +35,27 @@ export default function TedarikcilerPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {suppliers.map((s) => (
-                <TableRow key={s.id}>
-                  <TableCell className="font-medium">{s.name}</TableCell>
-                  <TableCell>
-                    <Badge variant={s.is_active ? "default" : "secondary"}>
-                      {s.is_active ? "Aktif" : "Pasif"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {s.notes}
+              {suppliers.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={3} className="text-muted-foreground">
+                    Tedarikçi bulunamadı.
                   </TableCell>
                 </TableRow>
-              ))}
+              ) : (
+                suppliers.map((s) => (
+                  <TableRow key={s.id}>
+                    <TableCell className="font-medium">{s.name}</TableCell>
+                    <TableCell>
+                      <Badge variant={s.is_active ? "default" : "secondary"}>
+                        {s.is_active ? "Aktif" : "Pasif"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {s.notes}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
             </TableBody>
           </Table>
         </CardContent>
