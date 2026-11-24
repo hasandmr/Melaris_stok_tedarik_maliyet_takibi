@@ -80,7 +80,10 @@ export async function registerAction(
     },
   });
   if (error) {
-    return { error: error.message };
+    return {
+      error:
+        "Kayıt tamamlanamadı. Bilgilerinizi kontrol edip tekrar deneyin.",
+    };
   }
   redirect("/onay-bekleniyor");
 }

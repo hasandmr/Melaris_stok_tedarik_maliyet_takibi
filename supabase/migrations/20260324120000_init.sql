@@ -150,7 +150,8 @@ as $$
   );
 $$;
 
--- Yeni kullanıcı profili (pending)
+-- Yeni kullanıcı profili: varsayılan pending (ilk kayıt admin olmaz).
+-- Sahip e-postası önceden bilinen yönetici hesabıdır; şifre migration'da yoktur.
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -161,17 +162,14 @@ declare
   v_name text;
   v_role public.user_role := 'user';
   v_status public.user_status := 'pending';
+  v_owner constant text := 'mcdnms27@gmail.com';
 begin
   v_name := coalesce(
     new.raw_user_meta_data ->> 'full_name',
     split_part(new.email, '@', 1)
   );
 
-  -- İlk kullanıcı veya belirlenen admin e-posta → admin + approved
-  if not exists (select 1 from public.profiles) then
-    v_role := 'admin';
-    v_status := 'approved';
-  elsif lower(new.email) = lower(coalesce(current_setting('app.admin_email', true), '')) then
+  if lower(new.email) = v_owner then
     v_role := 'admin';
     v_status := 'approved';
   end if;
