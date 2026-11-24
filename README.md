@@ -2,16 +2,14 @@
 
 Web tabanlı yönetim paneli (Next.js, TypeScript, Tailwind, shadcn/ui, Supabase).
 
-## Özellikler (Aşama 2)
+## Özellikler
 
-- Giriş / kayıt başvurusu / onay bekleyen kullanıcı akışı
-- Rol: yönetici ve standart kullanıcı (RLS + uygulama kontrolleri)
-- Panel iskeleti: dashboard, tedarikçiler, ürünler, stok, raporlar, kullanıcılar, denetim
+- Giriş / kayıt başvurusu (her zaman **pending**; otomatik admin yok)
+- Yönetici paneli: kullanıcı davet, onay/red, admin yetkisi verme/kaldırma, pasife alma, silme
+- Birincil yönetici (`mcdnms27@gmail.com`) düşürülemez / silinemez
+- Tedarikçiler, ürünler, stok hareketleri, Excel içe aktarım
 - Melaris logo ve kurumsal zeytin yeşili palet (`#84903C`)
-- Veritabanı migration: `profiles`, `suppliers`, `products`, `stock_movements`, `price_history`, `audit_logs`
-- Seed tedarikçiler: Puffony, Emka, Valery, Konfor, Caretta, Yasin Kaplan
-
-Ürün Excel aktarımı (1.597 aday) Aşama 3’te yönetici onayıyla yapılacak.
+- TR arayüz, ₺, tarihler `GG.AA.YYYY`, saat dilimi `Europe/Istanbul`
 
 ## Yerel çalıştırma
 
@@ -29,9 +27,10 @@ Kimlik doğrulama yalnızca Supabase Auth ile yapılır; kodda sabit demo şifre
 ### Supabase kurulumu
 
 1. Supabase projesi oluşturun.
-2. SQL Editor’de `supabase/migrations/20260324120000_init.sql` dosyasını çalıştırın.
-3. `.env.local` içine URL, anon key ve **yalnızca sunucuda** `SUPABASE_SERVICE_ROLE_KEY` ekleyin.
-4. Authentication → providers: e-posta açık olsun.
+2. SQL Editor’de migration dosyalarını sırayla çalıştırın (`supabase/migrations/`).
+3. Özellikle `20260324240000_no_auto_admin_on_signup.sql` (veya `20260324250000_…`) canlıda uygulansın: kayıtta otomatik admin olmamalı.
+4. `.env.local` içine URL, anon key ve **yalnızca sunucuda** `SUPABASE_SERVICE_ROLE_KEY` ekleyin.
+5. Authentication → providers: e-posta açık olsun.
 
 `service_role` anahtarını asla istemci koduna veya `NEXT_PUBLIC_` değişkenine koymayın.
 

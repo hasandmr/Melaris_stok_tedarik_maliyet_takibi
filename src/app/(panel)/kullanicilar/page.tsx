@@ -1,27 +1,23 @@
 import { redirect } from "next/navigation";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { listProfiles } from "@/lib/users";
+import { UsersManager } from "@/components/users/users-manager";
 
 export default async function KullanicilarPage() {
   const profile = await getCurrentProfile();
   if (!isAdmin(profile)) redirect("/dashboard");
+
+  const users = await listProfiles();
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Kullanıcılar</h1>
         <p className="text-sm text-muted-foreground">
-          Başvuru onay / red ve pasife alma.
+          Davet, onay/red, yönetici yetkisi, pasife alma ve silme.
         </p>
       </div>
-      <Alert>
-        <AlertTitle>Aşama 2 altyapısı hazır</AlertTitle>
-        <AlertDescription>
-          Profil durumu: pending → approved / rejected. Yönetim ekranı detayı
-          sonraki iterasyonda genişletilecek; RLS politikaları migration’da
-          tanımlı.
-        </AlertDescription>
-      </Alert>
+      <UsersManager users={users} currentUserId={profile!.id} />
     </div>
   );
 }

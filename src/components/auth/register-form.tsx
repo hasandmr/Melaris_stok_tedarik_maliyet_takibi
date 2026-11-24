@@ -35,7 +35,7 @@ export function RegisterForm() {
           name="password"
           type="password"
           autoComplete="new-password"
-          minLength={6}
+          minLength={8}
           required
         />
       </div>
@@ -43,7 +43,8 @@ export function RegisterForm() {
         {pending ? "Gönderiliyor…" : "Başvuru gönder"}
       </Button>
       <p className="text-sm text-muted-foreground">
-        Başvurunuz yönetici onayına düşer. Onaylanmadan panele erişemezsiniz.
+        Başvuru onay bekler; yönetici yetkisi otomatik verilmez. Tercihen
+        yöneticinin sizi davet etmesini isteyin.
       </p>
       <p className="text-center text-sm text-muted-foreground">
         Zaten hesabınız var mı?{" "}

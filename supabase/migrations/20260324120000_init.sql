@@ -150,8 +150,8 @@ as $$
   );
 $$;
 
--- Yeni kullanıcı profili: varsayılan pending (ilk kayıt admin olmaz).
--- Sahip e-postası app_settings.owner_email üzerinden okunur (sonraki migration).
+-- Yeni kullanıcı: her zaman user + pending.
+-- Admin yetkisi yalnızca yönetim panelinden verilir (e-posta ile otomatik admin yok).
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql

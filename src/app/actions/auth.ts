@@ -6,13 +6,13 @@ import { isSupabaseConfigured } from "@/lib/env";
 
 const loginSchema = z.object({
   email: z.string().email("Geçerli bir e-posta girin"),
-  password: z.string().min(6, "Şifre en az 6 karakter olmalı"),
+  password: z.string().min(8, "Şifre en az 8 karakter olmalı"),
 });
 
 const registerSchema = z.object({
   fullName: z.string().min(2, "Ad soyad gerekli"),
   email: z.string().email("Geçerli bir e-posta girin"),
-  password: z.string().min(6, "Şifre en az 6 karakter olmalı"),
+  password: z.string().min(8, "Şifre en az 8 karakter olmalı"),
 });
 
 export type AuthState = {

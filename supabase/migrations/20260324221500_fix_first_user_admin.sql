@@ -1,5 +1,4 @@
--- İlk kayıt olanı otomatik admin yapan kuralı kaldır.
--- Sahip e-postası sonraki migration'da app_settings ile yönetilir.
+-- İlk kayıt / e-posta ile otomatik admin yok. Herkes pending user.
 
 create or replace function public.handle_new_user()
 returns trigger

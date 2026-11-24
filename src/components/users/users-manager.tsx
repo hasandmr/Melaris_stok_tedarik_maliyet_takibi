@@ -1,0 +1,269 @@
+"use client";
+
+import { useActionState, useTransition } from "react";
+import { toast } from "sonner";
+import type { Profile } from "@/types/database";
+import {
+  deleteUserAction,
+  inviteUserAction,
+  setUserActiveAction,
+  setUserRoleAction,
+  setUserStatusAction,
+  type ActionState,
+} from "@/app/actions/users";
+import { isPrimaryOwner } from "@/lib/users";
+import { formatDateTimeTR } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+async function runAction(fn: () => Promise<ActionState>) {
+  const res = await fn();
+  if (res.error) toast.error(res.error);
+  else if (res.success) toast.success(res.success);
+  return res;
+}
+
+const initial: ActionState = {};
+
+export function UsersManager({
+  users,
+  currentUserId,
+}: {
+  users: Profile[];
+  currentUserId: string;
+}) {
+  const [inviteState, inviteAction, invitePending] = useActionState(
+    inviteUserAction,
+    initial,
+  );
+  const [pending, startTransition] = useTransition();
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-xl border border-border bg-card p-4">
+        <h2 className="mb-1 text-sm font-medium">Kullanıcı davet et / oluştur</h2>
+        <p className="mb-3 text-sm text-muted-foreground">
+          Tercihen buradan ekleyin. Açık kayıt başvurusu varsa onay bekler.
+        </p>
+        {inviteState.error && (
+          <Alert variant="destructive" className="mb-3">
+            <AlertDescription>{inviteState.error}</AlertDescription>
+          </Alert>
+        )}
+        {inviteState.success && (
+          <Alert className="mb-3">
+            <AlertDescription>{inviteState.success}</AlertDescription>
+          </Alert>
+        )}
+        <form action={inviteAction} className="grid gap-3 md:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="fullName">Ad soyad</Label>
+            <Input id="fullName" name="fullName" required />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="email">E-posta</Label>
+            <Input id="email" name="email" type="email" required />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="password">Geçici şifre (min. 8)</Label>
+            <Input
+              id="password"
+              name="password"
+              type="password"
+              minLength={8}
+              required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="role">Rol</Label>
+            <select
+              id="role"
+              name="role"
+              defaultValue="user"
+              className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
+            >
+              <option value="user">Standart kullanıcı</option>
+              <option value="admin">Yönetici</option>
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="approveNow">Onay</Label>
+            <select
+              id="approveNow"
+              name="approveNow"
+              defaultValue="yes"
+              className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
+            >
+              <option value="yes">Hemen onaylı</option>
+              <option value="no">Onay beklesin</option>
+            </select>
+          </div>
+          <div className="flex items-end">
+            <Button type="submit" disabled={invitePending}>
+              {invitePending ? "Oluşturuluyor…" : "Kullanıcı oluştur"}
+            </Button>
+          </div>
+        </form>
+      </div>
+
+      <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Ad</TableHead>
+              <TableHead>E-posta</TableHead>
+              <TableHead>Rol</TableHead>
+              <TableHead>Durum</TableHead>
+              <TableHead>Aktif</TableHead>
+              <TableHead>Kayıt</TableHead>
+              <TableHead className="text-right">İşlemler</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {users.map((u) => {
+              const owner = isPrimaryOwner(u.email);
+              const self = u.id === currentUserId;
+              return (
+                <TableRow key={u.id}>
+                  <TableCell className="font-medium">
+                    {u.full_name}
+                    {owner && (
+                      <Badge className="ml-2" variant="secondary">
+                        Birincil
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-sm">{u.email}</TableCell>
+                  <TableCell>
+                    <Badge variant={u.role === "admin" ? "default" : "outline"}>
+                      {u.role === "admin" ? "Yönetici" : "Kullanıcı"}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    {u.status === "approved"
+                      ? "Onaylı"
+                      : u.status === "rejected"
+                        ? "Reddedildi"
+                        : "Bekliyor"}
+                  </TableCell>
+                  <TableCell>{u.is_active ? "Evet" : "Hayır"}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {formatDateTimeTR(u.created_at)}
+                  </TableCell>
+                  <TableCell className="space-x-1 text-right">
+                    {u.status === "pending" && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={pending}
+                          onClick={() =>
+                            startTransition(async () => {
+                              await runAction(() =>
+                                setUserStatusAction(u.id, "approved"),
+                              );
+                            })
+                          }
+                        >
+                          Onayla
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={pending || owner}
+                          onClick={() =>
+                            startTransition(async () => {
+                              await runAction(() =>
+                                setUserStatusAction(u.id, "rejected"),
+                              );
+                            })
+                          }
+                        >
+                          Reddet
+                        </Button>
+                      </>
+                    )}
+                    {u.role !== "admin" ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={pending}
+                        onClick={() =>
+                          startTransition(async () => {
+                            await runAction(() =>
+                              setUserRoleAction(u.id, "admin"),
+                            );
+                          })
+                        }
+                      >
+                        Admin yap
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={pending || owner || self}
+                        onClick={() =>
+                          startTransition(async () => {
+                            await runAction(() =>
+                              setUserRoleAction(u.id, "user"),
+                            );
+                          })
+                        }
+                      >
+                        Admin kaldır
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={pending || owner || self}
+                      onClick={() =>
+                        startTransition(async () => {
+                          await runAction(() =>
+                            setUserActiveAction(u.id, !u.is_active),
+                          );
+                        })
+                      }
+                    >
+                      {u.is_active ? "Pasife al" : "Aktifleştir"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      disabled={pending || owner || self}
+                      onClick={() =>
+                        startTransition(async () => {
+                          if (
+                            confirm(
+                              `${u.email} kalıcı silinsin mi? Bu işlem geri alınamaz.`,
+                            )
+                          ) {
+                            await runAction(() => deleteUserAction(u.id));
+                          }
+                        })
+                      }
+                    >
+                      Sil
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}

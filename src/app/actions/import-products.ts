@@ -36,6 +36,10 @@ export async function previewProductImportAction(
   if (!(file instanceof File) || file.size === 0) {
     return { error: "Excel dosyası seçin." };
   }
+  const maxBytes = 5 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    return { error: "Dosya en fazla 5 MB olabilir." };
+  }
 
   const buffer = await file.arrayBuffer();
   let preview = parseProductWorkbook(buffer);
