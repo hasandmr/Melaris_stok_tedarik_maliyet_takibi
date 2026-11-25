@@ -1,51 +1,78 @@
 import { isSupabaseConfigured } from "@/lib/env";
+import { istanbulDayBounds } from "@/lib/reports";
 import type { StockMovement } from "@/types/database";
 
 export type StockMovementRow = StockMovement & {
-  products?: { id: string; name: string; stock_qty: number } | null;
+  products?: {
+    id: string;
+    name: string;
+    stock_qty: number;
+    area_m2: number | null;
+    unit_price_per_m2: number | null;
+    purchase_price?: number;
+  } | null;
   suppliers?: { id: string; name: string } | null;
   profiles?: { id: string; full_name: string; email: string } | null;
 };
 
+const SELECT_FULL =
+  "*, products(id, name, stock_qty, area_m2, unit_price_per_m2, purchase_price), suppliers(id, name), profiles!stock_movements_created_by_fkey(id, full_name, email)";
+const SELECT_FALLBACK =
+  "*, products(id, name, stock_qty, area_m2, unit_price_per_m2, purchase_price), suppliers(id, name)";
+
 export async function listStockMovements(options?: {
   q?: string;
   supplierId?: string;
+  productId?: string;
+  userId?: string;
   type?: string;
+  fromDate?: string;
+  toDate?: string;
   limit?: number;
 }): Promise<StockMovementRow[]> {
   if (!isSupabaseConfigured()) return [];
   const { createClient } = await import("@/lib/supabase/server");
   const supabase = await createClient();
 
-  let query = supabase
-    .from("stock_movements")
-    .select(
-      "*, products(id, name, stock_qty), suppliers(id, name), profiles!stock_movements_created_by_fkey(id, full_name, email)",
-    )
-    .order("moved_at", { ascending: false })
-    .limit(options?.limit ?? 100);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const applyFilters = (query: any) => {
+    let q = query;
+    if (options?.supplierId) q = q.eq("supplier_id", options.supplierId);
+    if (options?.productId) q = q.eq("product_id", options.productId);
+    if (options?.userId) q = q.eq("created_by", options.userId);
+    if (options?.type) q = q.eq("movement_type", options.type);
+    if (options?.fromDate) {
+      const { startIso } = istanbulDayBounds(options.fromDate);
+      q = q.gte("moved_at", startIso);
+    }
+    if (options?.toDate) {
+      const { endIso } = istanbulDayBounds(options.toDate);
+      q = q.lte("moved_at", endIso);
+    }
+    if (options?.q?.trim()) {
+      const term = options.q.trim().replace(/[%_,]/g, " ").slice(0, 100);
+      if (term) q = q.ilike("product_name_snapshot", `%${term}%`);
+    }
+    return q;
+  };
 
-  if (options?.supplierId) query = query.eq("supplier_id", options.supplierId);
-  if (options?.type) query = query.eq("movement_type", options.type);
-  if (options?.q?.trim()) {
-    const q = options.q.trim().replace(/[%_,]/g, " ").slice(0, 100);
-    if (q) query = query.ilike("product_name_snapshot", `%${q}%`);
-  }
+  const query = applyFilters(
+    supabase
+      .from("stock_movements")
+      .select(SELECT_FULL)
+      .order("moved_at", { ascending: false })
+      .limit(options?.limit ?? 100),
+  );
 
   const { data, error } = await query;
   if (error) {
-    // FK adı farklıysa kullanıcı bilgisiz listele
-    let fallback = supabase
-      .from("stock_movements")
-      .select("*, products(id, name, stock_qty), suppliers(id, name)")
-      .order("moved_at", { ascending: false })
-      .limit(options?.limit ?? 100);
-    if (options?.supplierId) fallback = fallback.eq("supplier_id", options.supplierId);
-    if (options?.type) fallback = fallback.eq("movement_type", options.type);
-    if (options?.q?.trim()) {
-      const q = options.q.trim().replace(/[%_,]/g, " ").slice(0, 100);
-      if (q) fallback = fallback.ilike("product_name_snapshot", `%${q}%`);
-    }
+    const fallback = applyFilters(
+      supabase
+        .from("stock_movements")
+        .select(SELECT_FALLBACK)
+        .order("moved_at", { ascending: false })
+        .limit(options?.limit ?? 100),
+    );
     const { data: data2 } = await fallback;
     return (data2 as StockMovementRow[]) ?? [];
   }

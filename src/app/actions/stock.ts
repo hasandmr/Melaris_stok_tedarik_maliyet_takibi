@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getCurrentProfile, isAdmin } from "@/lib/auth";
+import { canAccessPanel, getCurrentProfile, isAdmin } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/env";
 import {
   encodeAdjustmentSign,
@@ -12,6 +12,19 @@ import {
 import type { StockMovementType } from "@/types/database";
 
 export type ActionState = { error?: string; success?: string };
+
+/** Yalnızca RPC hiç yoksa service-role yedek; yetki hatalarında asla. */
+function isStockRpcMissing(error: { message?: string; code?: string } | null) {
+  if (!error) return false;
+  const msg = (error.message ?? "").toLowerCase();
+  const code = (error.code ?? "").toUpperCase();
+  if (code === "PGRST202" || code === "42883") return true;
+  return (
+    msg.includes("could not find the function") ||
+    msg.includes("function public.apply_stock_movement") ||
+    (msg.includes("apply_stock_movement") && msg.includes("does not exist"))
+  );
+}
 
 const createSchema = z.object({
   product_id: z.string().uuid("Ürün seçin"),
@@ -243,8 +256,8 @@ export async function createStockMovementAction(
   formData: FormData,
 ): Promise<ActionState> {
   const profile = await getCurrentProfile();
-  if (!profile || !isSupabaseConfigured()) {
-    return { error: "Oturum gerekli." };
+  if (!profile || !canAccessPanel(profile) || !isSupabaseConfigured()) {
+    return { error: "Bu işlem için yetkiniz yok." };
   }
 
   const parsed = createSchema.safeParse({
@@ -270,7 +283,6 @@ export async function createStockMovementAction(
     : new Date().toISOString();
 
   try {
-    // Prefer DB RPC when migration applied
     const { createClient } = await import("@/lib/supabase/server");
     const supabase = await createClient();
     const { data: rpcData, error: rpcError } = await supabase.rpc(
@@ -296,14 +308,19 @@ export async function createStockMovementAction(
       },
     );
 
-    if (!rpcError && rpcData) {
+    if (!rpcError) {
       revalidatePath("/stok");
       revalidatePath("/urunler");
       revalidatePath("/dashboard");
+      revalidatePath("/raporlar");
       return { success: "Stok hareketi kaydedildi." };
     }
 
-    // Fallback (RPC yoksa): service role ile atomik akış
+    if (!isStockRpcMissing(rpcError)) {
+      return { error: rpcError.message || "Stok hareketi kaydedilemedi." };
+    }
+
+    // Yalnızca RPC henüz kurulmadıysa service-role yedek
     await applyViaAdmin({
       userId: profile.id,
       productId: parsed.data.product_id,
@@ -324,6 +341,7 @@ export async function createStockMovementAction(
   revalidatePath("/stok");
   revalidatePath("/urunler");
   revalidatePath("/dashboard");
+  revalidatePath("/raporlar");
   return { success: "Stok hareketi kaydedildi." };
 }
 
@@ -354,7 +372,12 @@ export async function reverseStockMovementAction(
       revalidatePath("/stok");
       revalidatePath("/urunler");
       revalidatePath("/dashboard");
+      revalidatePath("/raporlar");
       return { success: "Ters kayıt oluşturuldu." };
+    }
+
+    if (!isStockRpcMissing(rpcError)) {
+      return { error: rpcError.message || "Ters kayıt oluşturulamadı." };
     }
 
     await applyViaAdmin({
@@ -376,5 +399,6 @@ export async function reverseStockMovementAction(
   revalidatePath("/stok");
   revalidatePath("/urunler");
   revalidatePath("/dashboard");
+  revalidatePath("/raporlar");
   return { success: "Ters kayıt oluşturuldu." };
 }

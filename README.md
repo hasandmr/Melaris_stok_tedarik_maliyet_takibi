@@ -8,6 +8,7 @@ Web tabanlı yönetim paneli (Next.js, TypeScript, Tailwind, shadcn/ui, Supabase
 - Yönetici paneli: kullanıcı davet, onay/red, admin yetkisi verme/kaldırma, pasife alma, silme
 - Birincil yönetici (`mcdnms27@gmail.com`) düşürülemez / silinemez
 - Tedarikçiler, ürünler, stok hareketleri, Excel içe aktarım
+- Raporlar: günlük / aylık (günlere göre accordion), filtreler, Excel ve PDF
 - Melaris logo ve kurumsal zeytin yeşili palet (`#84903C`)
 - TR arayüz, ₺, tarihler `GG.AA.YYYY`, saat dilimi `Europe/Istanbul`
 

@@ -85,13 +85,19 @@ export default async function DashboardPage() {
               <Link href="/tedarikciler" className="underline-offset-4 hover:underline">
                 Tümünü yönet
               </Link>
+              {" · "}
+              <Link href="/raporlar?preset=month" className="underline-offset-4 hover:underline">
+                Aylık rapor
+              </Link>
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
             {suppliers.map((s) => (
-              <Badge key={s.id} variant={s.is_active ? "secondary" : "outline"}>
-                {s.name}
-              </Badge>
+              <Link key={s.id} href={`/raporlar?preset=month&supplier=${s.id}`}>
+                <Badge variant={s.is_active ? "secondary" : "outline"}>
+                  {s.name}
+                </Badge>
+              </Link>
             ))}
           </CardContent>
         </Card>

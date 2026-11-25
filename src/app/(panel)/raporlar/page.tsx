@@ -1,21 +1,86 @@
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Suspense } from "react";
+import { listAllSuppliers } from "@/lib/suppliers";
+import { listStockMovements } from "@/lib/stock-queries";
+import { listProfiles } from "@/lib/users";
+import {
+  resolvePresetRange,
+  toReportRows,
+  type ReportPreset,
+} from "@/lib/reports";
+import { ReportsView } from "@/components/reports/reports-view";
 
-export default function RaporlarPage() {
+export default async function RaporlarPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    preset?: string;
+    from?: string;
+    to?: string;
+    supplier?: string;
+    q?: string;
+    type?: string;
+    user?: string;
+    view?: string;
+  }>;
+}) {
+  const params = await searchParams;
+  const preset = (
+    ["today", "week", "month", "year", "custom"].includes(params.preset ?? "")
+      ? params.preset
+      : "month"
+  ) as ReportPreset;
+  const range = resolvePresetRange(preset, params.from, params.to);
+  const view = params.view === "daily" ? "daily" : "monthly";
+  const supplierId = params.supplier ?? "";
+  const q = params.q ?? "";
+  const type = params.type ?? "";
+  const userId = params.user ?? "";
+
+  const [suppliers, users, movements] = await Promise.all([
+    listAllSuppliers(),
+    listProfiles(),
+    listStockMovements({
+      supplierId: supplierId || undefined,
+      q: q || undefined,
+      type: type || undefined,
+      userId: userId || undefined,
+      fromDate: range.from,
+      toDate: range.to,
+      limit: 2000,
+    }),
+  ]);
+
+  const rows = toReportRows(movements);
+  const approvedUsers = users
+    .filter((u) => u.status === "approved")
+    .map((u) => ({ id: u.id, full_name: u.full_name, email: u.email }));
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Raporlar</h1>
         <p className="text-sm text-muted-foreground">
-          Günlük / aylık tedarikçi raporları — örnek cari ekstre düzeni.
+          Tedarikçi / ürün / tarih filtreli günlük ve aylık stok özeti · Excel ve
+          PDF. Cari/fatura modülü yok.
         </p>
       </div>
-      <Alert>
-        <AlertTitle>Aşama 5</AlertTitle>
-        <AlertDescription>
-          Filtreler, accordion aylık görünüm, Excel/PDF dışa aktarım burada
-          tamamlanacak. Cari/fatura modülü yok.
-        </AlertDescription>
-      </Alert>
+      <Suspense fallback={<p className="text-sm text-muted-foreground">Yükleniyor…</p>}>
+        <ReportsView
+          rows={rows}
+          suppliers={suppliers}
+          users={approvedUsers}
+          filters={{
+            preset,
+            from: range.from,
+            to: range.to,
+            supplierId,
+            q,
+            type,
+            userId,
+            view,
+          }}
+        />
+      </Suspense>
     </div>
   );
 }
