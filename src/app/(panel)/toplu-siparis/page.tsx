@@ -16,8 +16,8 @@ export default async function TopluSiparisPage() {
             Stok kodu ve adet listesini yapıştırın; sepete eklenir
           </p>
         </div>
-        <LinkButton href="/sepet" variant="outline">
-          Sepete Git
+        <LinkButton href="/katalog" variant="outline">
+          Kataloğa Git
         </LinkButton>
       </div>
       <BulkOrderForm products={products} />

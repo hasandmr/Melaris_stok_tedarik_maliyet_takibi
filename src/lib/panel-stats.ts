@@ -135,19 +135,26 @@ export async function getSupplierProductCounts(): Promise<
   if (!isSupabaseConfigured()) return [];
   const { createClient } = await import("@/lib/supabase/server");
   const supabase = await createClient();
-  const [{ data: suppliers }, { data: products }] = await Promise.all([
-    supabase.from("suppliers").select("id, name, is_active").order("name"),
-    supabase.from("products").select("supplier_id").eq("is_active", true),
-  ]);
-  const counts = new Map<string, number>();
-  for (const p of products ?? []) {
-    const sid = p.supplier_id as string;
-    counts.set(sid, (counts.get(sid) ?? 0) + 1);
-  }
-  return (suppliers ?? []).map((s) => ({
-    id: s.id as string,
-    name: s.name as string,
-    is_active: Boolean(s.is_active),
-    count: counts.get(s.id as string) ?? 0,
-  }));
+  const { data: suppliers } = await supabase
+    .from("suppliers")
+    .select("id, name, is_active")
+    .order("name");
+
+  // Supabase select varsayılanı ~1000 satır; sayım için exact count kullan
+  const rows = await Promise.all(
+    (suppliers ?? []).map(async (s) => {
+      const { count } = await supabase
+        .from("products")
+        .select("id", { count: "exact", head: true })
+        .eq("supplier_id", s.id)
+        .eq("is_active", true);
+      return {
+        id: s.id as string,
+        name: s.name as string,
+        is_active: Boolean(s.is_active),
+        count: count ?? 0,
+      };
+    }),
+  );
+  return rows;
 }

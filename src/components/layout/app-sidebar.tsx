@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import type { Profile } from "@/types/database";
 import { logoutAction } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
+import { useCart } from "@/lib/cart";
 
 const mainNav = [
   { href: "/dashboard", label: "Panel", icon: LayoutDashboard },
@@ -75,6 +76,7 @@ function NavLink({
 
 export function AppSidebar({ profile }: { profile: Profile }) {
   const pathname = usePathname();
+  const { count, openCart } = useCart();
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);
 
@@ -131,18 +133,19 @@ export function AppSidebar({ profile }: { profile: Profile }) {
       </nav>
 
       <div className="border-t border-sidebar-border p-3">
-        <Link
-          href="/sepet"
-          className={cn(
-            "mb-2 flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm",
-            isActive("/sepet")
-              ? "bg-[var(--melaris-brand)] text-white"
-              : "text-sidebar-foreground/80 hover:bg-white/10",
-          )}
+        <button
+          type="button"
+          onClick={openCart}
+          className="mb-2 flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm text-sidebar-foreground/80 hover:bg-white/10"
         >
           <ShoppingCart className="size-4" />
           Sepetim
-        </Link>
+          {count > 0 && (
+            <span className="ml-auto rounded-full bg-[var(--melaris-brand)] px-2 py-0.5 text-[10px] font-bold text-white">
+              {count}
+            </span>
+          )}
+        </button>
         <form action={logoutAction}>
           <Button
             type="submit"

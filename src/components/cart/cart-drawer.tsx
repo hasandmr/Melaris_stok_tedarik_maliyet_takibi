@@ -1,0 +1,154 @@
+"use client";
+
+import { useTransition } from "react";
+import { toast } from "sonner";
+import { useCart } from "@/lib/cart";
+import { placeOrderAction } from "@/app/actions/orders";
+import { formatMoneyTRY, formatNumberTR } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { useState } from "react";
+
+export function CartDrawer() {
+  const { items, total, open, setOpen, setQty, removeItem, clear, count } =
+    useCart();
+  const [note, setNote] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  function submit() {
+    startTransition(async () => {
+      const res = await placeOrderAction({
+        note,
+        items: items.map((i) => ({
+          productId: i.productId,
+          quantity: i.quantity,
+          unitPrice: i.unitPrice,
+          name: i.name,
+        })),
+      });
+      if (res.error) toast.error(res.error);
+      else {
+        toast.success(res.success ?? "Sipariş alındı");
+        clear();
+        setNote("");
+        setOpen(false);
+      }
+    });
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetContent
+        side="right"
+        className="w-full gap-0 p-0 sm:max-w-md"
+        showCloseButton
+      >
+        <SheetHeader className="border-b border-border">
+          <SheetTitle>Sepetim</SheetTitle>
+          <SheetDescription>
+            {count === 0
+              ? "Sepetiniz boş"
+              : `${count} adet · ${formatMoneyTRY(total)}`}
+          </SheetDescription>
+        </SheetHeader>
+
+        <div className="flex-1 overflow-y-auto p-4">
+          {items.length === 0 ? (
+            <p className="py-10 text-center text-sm text-muted-foreground">
+              Ürün eklemek için katalogdan “Ekle”ye basın.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {items.map((i) => (
+                <li
+                  key={i.productId}
+                  className="rounded-xl border border-border bg-card p-3"
+                >
+                  <p className="text-sm font-medium leading-snug">{i.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {i.supplierName} · {formatMoneyTRY(i.unitPrice)}
+                  </p>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="outline"
+                        onClick={() => setQty(i.productId, i.quantity - 1)}
+                      >
+                        −
+                      </Button>
+                      <span className="min-w-8 text-center text-sm tabular-nums">
+                        {formatNumberTR(i.quantity, 0)}
+                      </span>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="outline"
+                        onClick={() => setQty(i.productId, i.quantity + 1)}
+                      >
+                        +
+                      </Button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold tabular-nums">
+                        {formatMoneyTRY(i.quantity * i.unitPrice)}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => removeItem(i.productId)}
+                      >
+                        Sil
+                      </Button>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {items.length > 0 && (
+          <SheetFooter className="border-t border-border">
+            <div className="w-full space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="cart-note">Sipariş notu</Label>
+                <Input
+                  id="cart-note"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Örn. depo A"
+                />
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Toplam</span>
+                <span className="text-lg font-semibold tabular-nums">
+                  {formatMoneyTRY(total)}
+                </span>
+              </div>
+              <Button
+                type="button"
+                className="w-full"
+                disabled={pending}
+                onClick={submit}
+              >
+                {pending ? "Kaydediliyor…" : "Siparişi Onayla (Depo Girişi)"}
+              </Button>
+            </div>
+          </SheetFooter>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}

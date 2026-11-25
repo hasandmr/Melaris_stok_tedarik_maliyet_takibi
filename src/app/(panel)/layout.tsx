@@ -3,6 +3,7 @@ import { canAccessPanel, getCurrentProfile } from "@/lib/auth";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { CartProvider } from "@/lib/cart";
+import { CartDrawer } from "@/components/cart/cart-drawer";
 
 export default async function PanelLayout({
   children,
@@ -26,6 +27,7 @@ export default async function PanelLayout({
           <main className="flex-1 p-4 md:p-6">{children}</main>
         </div>
       </div>
+      <CartDrawer />
     </CartProvider>
   );
 }

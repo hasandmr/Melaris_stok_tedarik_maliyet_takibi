@@ -23,10 +23,14 @@ type CartContextValue = {
   items: CartItem[];
   count: number;
   total: number;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  openCart: () => void;
   addItem: (item: Omit<CartItem, "quantity">, qty?: number) => void;
   setQty: (productId: string, quantity: number) => void;
   removeItem: (productId: string) => void;
   clear: () => void;
+  qtyOf: (productId: string) => number;
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -35,6 +39,7 @@ const STORAGE_KEY = "melaris-cart-v1";
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [ready, setReady] = useState(false);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -82,12 +87,30 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const clear = useCallback(() => setItems([]), []);
+  const openCart = useCallback(() => setOpen(true), []);
+  const qtyOf = useCallback(
+    (productId: string) =>
+      items.find((i) => i.productId === productId)?.quantity ?? 0,
+    [items],
+  );
 
   const value = useMemo(() => {
     const count = items.reduce((s, i) => s + i.quantity, 0);
     const total = items.reduce((s, i) => s + i.quantity * i.unitPrice, 0);
-    return { items, count, total, addItem, setQty, removeItem, clear };
-  }, [items, addItem, setQty, removeItem, clear]);
+    return {
+      items,
+      count,
+      total,
+      open,
+      setOpen,
+      openCart,
+      addItem,
+      setQty,
+      removeItem,
+      clear,
+      qtyOf,
+    };
+  }, [items, open, addItem, setQty, removeItem, clear, openCart, qtyOf]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

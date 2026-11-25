@@ -17,7 +17,8 @@ export async function listProducts(options?: {
   let query = supabase
     .from("products")
     .select("*, suppliers(id, name)")
-    .order("name");
+    .order("name")
+    .limit(5000);
 
   if (options?.activeOnly) {
     query = query.eq("is_active", true);
@@ -25,14 +26,8 @@ export async function listProducts(options?: {
   if (options?.supplierId) {
     query = query.eq("supplier_id", options.supplierId);
   }
-  if (options?.q?.trim()) {
-    const q = options.q.trim().replace(/[%_,]/g, " ").slice(0, 100);
-    if (q) {
-      query = query.or(
-        `name.ilike.%${q}%,quality_name.ilike.%${q}%,size_label.ilike.%${q}%`,
-      );
-    }
-  }
+  // Metin araması istemci tarafında esnek (normalize) yapılır;
+  // sunucuda kaba ilike ile kısıtlamıyoruz ki tire/nokta farkları kaçmasın.
 
   const { data, error } = await query;
   if (error || !data) return [];

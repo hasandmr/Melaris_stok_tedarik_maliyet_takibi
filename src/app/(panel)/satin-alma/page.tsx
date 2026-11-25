@@ -25,9 +25,9 @@ export default async function SatinAlmaPage() {
             Sipariş vermek istediğiniz tedarikçiyi seçin
           </p>
         </div>
-        <LinkButton href="/sepet">
+        <LinkButton href="/katalog">
           <ShoppingCart className="size-4" />
-          Sepetim
+          Tüm katalog
         </LinkButton>
       </div>
 

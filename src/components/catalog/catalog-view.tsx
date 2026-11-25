@@ -5,12 +5,46 @@ import Link from "next/link";
 import { Grid3X3, List, Search, ShoppingCart } from "lucide-react";
 import type { ProductWithSupplier } from "@/lib/products";
 import { useCart } from "@/lib/cart";
+import { matchesFlexibleSearch } from "@/lib/search";
 import { formatMoneyTRY, formatNumberTR } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { LinkButton } from "@/components/ui/link-button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { toast } from "sonner";
+
+function QtyStepper({
+  qty,
+  onAdd,
+  onDec,
+  onInc,
+}: {
+  qty: number;
+  onAdd: () => void;
+  onDec: () => void;
+  onInc: () => void;
+}) {
+  if (qty <= 0) {
+    return (
+      <Button size="sm" type="button" onClick={onAdd}>
+        <ShoppingCart className="size-3.5" />
+        Ekle
+      </Button>
+    );
+  }
+  return (
+    <div className="flex items-center gap-1.5">
+      <Button type="button" size="icon-sm" variant="outline" onClick={onDec}>
+        −
+      </Button>
+      <span className="min-w-12 text-center text-sm font-medium tabular-nums">
+        {formatNumberTR(qty, 0)} adet
+      </span>
+      <Button type="button" size="icon-sm" variant="outline" onClick={onInc}>
+        +
+      </Button>
+    </div>
+  );
+}
 
 export function CatalogView({
   products,
@@ -21,7 +55,7 @@ export function CatalogView({
   supplierName: string | null;
   supplierId: string | null;
 }) {
-  const { addItem, count } = useCart();
+  const { addItem, setQty, qtyOf, count, openCart } = useCart();
   const [q, setQ] = useState("");
   const [stockFilter, setStockFilter] = useState<"all" | "in" | "out">("all");
   const [view, setView] = useState<"grid" | "list">("grid");
@@ -36,30 +70,28 @@ export function CatalogView({
   }, [products]);
 
   const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase();
     return products.filter((p) => {
       if (qualities && p.quality_name !== qualities) return false;
       if (stockFilter === "in" && Number(p.stock_qty) <= 0) return false;
       if (stockFilter === "out" && Number(p.stock_qty) > 0) return false;
-      if (!term) return true;
-      return (
-        p.name.toLowerCase().includes(term) ||
-        (p.quality_name ?? "").toLowerCase().includes(term) ||
-        (p.size_label ?? "").toLowerCase().includes(term)
+      return matchesFlexibleSearch(
+        q,
+        p.name,
+        p.quality_name,
+        p.size_label,
       );
     });
   }, [products, q, qualities, stockFilter]);
 
-  function onAdd(p: ProductWithSupplier) {
-    addItem({
+  function cartPayload(p: ProductWithSupplier) {
+    return {
       productId: p.id,
       name: p.name,
       supplierId: p.supplier_id,
       supplierName: p.suppliers?.name ?? "—",
       unitPrice: Number(p.purchase_price) || 0,
       areaM2: p.area_m2 != null ? Number(p.area_m2) : null,
-    });
-    toast.success("Sepete eklendi");
+    };
   }
 
   return (
@@ -84,7 +116,12 @@ export function CatalogView({
           <LinkButton href="/stok-indirme" variant="outline" size="sm">
             Excel İndir
           </LinkButton>
-          <LinkButton href="/sepet" size="sm" className="relative">
+          <Button
+            type="button"
+            size="sm"
+            className="relative"
+            onClick={openCart}
+          >
             <ShoppingCart className="size-4" />
             Sepetim
             {count > 0 && (
@@ -92,7 +129,7 @@ export function CatalogView({
                 {count}
               </span>
             )}
-          </LinkButton>
+          </Button>
         </div>
       </div>
 
@@ -102,7 +139,7 @@ export function CatalogView({
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Stok kodu, kalite veya ebat ara..."
+            placeholder="Örn. mutfak antrasit 100x · tire/nokta fark etmez"
             className="border-[var(--melaris-brand)]/40 pl-9 focus-visible:ring-[var(--melaris-brand)]"
           />
         </div>
@@ -151,55 +188,60 @@ export function CatalogView({
 
       {view === "grid" ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {filtered.map((p) => (
-            <article
-              key={p.id}
-              className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
-            >
-              <div className="relative flex h-36 items-center justify-center bg-[var(--melaris-soft)]">
-                <span className="text-3xl font-bold text-[var(--melaris-brand)]/40">
-                  {(p.quality_name ?? p.name).slice(0, 2).toUpperCase()}
-                </span>
-                <Badge
-                  className={`absolute top-2 right-2 ${
-                    Number(p.stock_qty) > 0
-                      ? "bg-emerald-600 text-white"
-                      : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  {Number(p.stock_qty) > 0 ? "Stokta" : "Yok"}
-                </Badge>
-              </div>
-              <div className="space-y-2 p-4">
-                <h3 className="font-semibold leading-snug">
-                  {p.quality_name ?? "Ürün"}
-                </h3>
-                <p className="truncate text-xs text-muted-foreground">
-                  {p.name}
-                </p>
-                <div className="space-y-1 text-xs text-muted-foreground">
-                  {p.size_label && <p>Ebat: {p.size_label}</p>}
-                  {p.area_m2 != null && (
-                    <p>m²: {formatNumberTR(Number(p.area_m2), 4)}</p>
-                  )}
-                  <p>Stok: {formatNumberTR(Number(p.stock_qty), 3)}</p>
+          {filtered.map((p) => {
+            const qty = qtyOf(p.id);
+            return (
+              <article
+                key={p.id}
+                className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+              >
+                <div className="relative flex h-36 items-center justify-center bg-[var(--melaris-soft)]">
+                  <span className="text-3xl font-bold text-[var(--melaris-brand)]/40">
+                    {(p.quality_name ?? p.name).slice(0, 2).toUpperCase()}
+                  </span>
+                  <Badge
+                    className={`absolute top-2 right-2 ${
+                      Number(p.stock_qty) > 0
+                        ? "bg-emerald-600 text-white"
+                        : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {Number(p.stock_qty) > 0 ? "Stokta" : "Yok"}
+                  </Badge>
                 </div>
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <p className="text-lg font-bold text-[var(--melaris-brand-dark)]">
-                    {formatMoneyTRY(Number(p.purchase_price))}
-                    <span className="text-xs font-normal text-muted-foreground">
-                      {" "}
-                      / Adet
-                    </span>
+                <div className="space-y-2 p-4">
+                  <h3 className="font-semibold leading-snug">
+                    {p.quality_name ?? "Ürün"}
+                  </h3>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {p.name}
                   </p>
-                  <Button size="sm" type="button" onClick={() => onAdd(p)}>
-                    <ShoppingCart className="size-3.5" />
-                    Ekle
-                  </Button>
+                  <div className="space-y-1 text-xs text-muted-foreground">
+                    {p.size_label && <p>Ebat: {p.size_label}</p>}
+                    {p.area_m2 != null && (
+                      <p>m²: {formatNumberTR(Number(p.area_m2), 4)}</p>
+                    )}
+                    <p>Stok: {formatNumberTR(Number(p.stock_qty), 3)}</p>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <p className="text-lg font-bold text-[var(--melaris-brand-dark)]">
+                      {formatMoneyTRY(Number(p.purchase_price))}
+                      <span className="text-xs font-normal text-muted-foreground">
+                        {" "}
+                        / Adet
+                      </span>
+                    </p>
+                    <QtyStepper
+                      qty={qty}
+                      onAdd={() => addItem(cartPayload(p), 1)}
+                      onDec={() => setQty(p.id, qty - 1)}
+                      onInc={() => setQty(p.id, qty + 1)}
+                    />
+                  </div>
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-border bg-card">
@@ -216,29 +258,35 @@ export function CatalogView({
               </tr>
             </thead>
             <tbody>
-              {filtered.map((p) => (
-                <tr key={p.id} className="border-b last:border-0">
-                  <td className="p-3 font-medium">{p.name}</td>
-                  <td className="p-3">{p.quality_name ?? "—"}</td>
-                  <td className="p-3">{p.size_label ?? "—"}</td>
-                  <td className="p-3 text-right tabular-nums">
-                    {p.area_m2 != null
-                      ? formatNumberTR(Number(p.area_m2), 4)
-                      : "—"}
-                  </td>
-                  <td className="p-3 text-right font-semibold text-[var(--melaris-brand-dark)] tabular-nums">
-                    {formatMoneyTRY(Number(p.purchase_price))}
-                  </td>
-                  <td className="p-3 text-right tabular-nums">
-                    {formatNumberTR(Number(p.stock_qty), 3)}
-                  </td>
-                  <td className="p-3 text-right">
-                    <Button size="sm" type="button" onClick={() => onAdd(p)}>
-                      Ekle
-                    </Button>
-                  </td>
-                </tr>
-              ))}
+              {filtered.map((p) => {
+                const qty = qtyOf(p.id);
+                return (
+                  <tr key={p.id} className="border-b last:border-0">
+                    <td className="p-3 font-medium">{p.name}</td>
+                    <td className="p-3">{p.quality_name ?? "—"}</td>
+                    <td className="p-3">{p.size_label ?? "—"}</td>
+                    <td className="p-3 text-right tabular-nums">
+                      {p.area_m2 != null
+                        ? formatNumberTR(Number(p.area_m2), 4)
+                        : "—"}
+                    </td>
+                    <td className="p-3 text-right font-semibold text-[var(--melaris-brand-dark)] tabular-nums">
+                      {formatMoneyTRY(Number(p.purchase_price))}
+                    </td>
+                    <td className="p-3 text-right tabular-nums">
+                      {formatNumberTR(Number(p.stock_qty), 3)}
+                    </td>
+                    <td className="p-3 text-right">
+                      <QtyStepper
+                        qty={qty}
+                        onAdd={() => addItem(cartPayload(p), 1)}
+                        onDec={() => setQty(p.id, qty - 1)}
+                        onInc={() => setQty(p.id, qty + 1)}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

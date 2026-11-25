@@ -2,12 +2,13 @@
 
 import { ShoppingCart } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { LinkButton } from "@/components/ui/link-button";
 import type { Profile } from "@/types/database";
 import { useCart } from "@/lib/cart";
 
 export function AppHeader({ profile }: { profile: Profile }) {
-  const { count } = useCart();
+  const { count, openCart } = useCart();
 
   return (
     <header className="flex h-16 items-center justify-between gap-3 border-b border-border bg-card px-4 md:px-6">
@@ -24,11 +25,12 @@ export function AppHeader({ profile }: { profile: Profile }) {
         <Badge variant="outline" className="hidden sm:inline-flex">
           {profile.email}
         </Badge>
-        <LinkButton
-          href="/sepet"
+        <Button
+          type="button"
           size="sm"
           variant="outline"
           className="relative"
+          onClick={openCart}
         >
           <ShoppingCart className="size-4" />
           Sepet
@@ -37,7 +39,7 @@ export function AppHeader({ profile }: { profile: Profile }) {
               {count > 99 ? "99+" : count}
             </span>
           )}
-        </LinkButton>
+        </Button>
         <LinkButton href="/satin-alma" size="sm" className="hidden sm:inline-flex">
           <ShoppingCart className="size-4" />
           Yeni Sipariş Ver
