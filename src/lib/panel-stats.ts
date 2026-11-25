@@ -5,124 +5,159 @@ import { istanbulDayBounds, istanbulTodayIsoDate } from "@/lib/reports";
 
 const TZ = "Europe/Istanbul";
 
+const emptyStats = () => ({
+  openInCount: 0,
+  stockCost: 0,
+  monthPurchase: 0,
+  totalInCount: 0,
+  recentIns: [] as Array<{
+    id: string;
+    name: string;
+    movedAt: string;
+    amount: number;
+    qty: number;
+    supplier: string;
+  }>,
+  trend: [] as Array<{ label: string; amount: number }>,
+  bySupplierDebt: [] as Array<{
+    supplierId: string;
+    name: string;
+    total: number;
+  }>,
+});
+
 export async function getPanelDashboardStats() {
-  if (!isSupabaseConfigured()) {
-    return {
-      openInCount: 0,
-      stockCost: 0,
-      monthPurchase: 0,
-      totalInCount: 0,
-      recentIns: [] as Array<{
-        id: string;
-        name: string;
-        movedAt: string;
-        amount: number;
-        qty: number;
-        supplier: string;
-      }>,
-      trend: [] as Array<{ label: string; amount: number }>,
-      bySupplierDebt: [] as Array<{
-        supplierId: string;
-        name: string;
-        total: number;
-      }>,
-    };
-  }
+  if (!isSupabaseConfigured()) return emptyStats();
 
-  const { createClient } = await import("@/lib/supabase/server");
-  const supabase = await createClient();
+  try {
+    const { createClient } = await import("@/lib/supabase/server");
+    const supabase = await createClient();
 
-  const today = istanbulTodayIsoDate();
-  const monthStart = `${today.slice(0, 7)}-01`;
-  const { startIso: monthStartIso } = istanbulDayBounds(monthStart);
+    const today = istanbulTodayIsoDate();
+    const monthStart = `${today.slice(0, 7)}-01`;
+    const { startIso: monthStartIso } = istanbulDayBounds(monthStart);
 
-  const [stockCost, { data: movements }] = await Promise.all([
-    getCachedStockCost(),
-    supabase
-      .from("stock_movements")
-      .select(
-        "id, product_name_snapshot, moved_at, total_amount, quantity, movement_type, supplier_id, suppliers(id, name)",
-      )
-      .eq("movement_type", "in")
-      .order("moved_at", { ascending: false })
-      .limit(400),
-  ]);
+    const [stockCost, movRes] = await Promise.all([
+      getCachedStockCost().catch(() => 0),
+      supabase
+        .from("stock_movements")
+        .select(
+          "id, product_name_snapshot, moved_at, total_amount, quantity, movement_type, supplier_id, suppliers(id, name)",
+        )
+        .eq("movement_type", "in")
+        .order("moved_at", { ascending: false })
+        .limit(400),
+    ]);
 
-  const ins = movements ?? [];
-  const monthIns = ins.filter(
-    (m) => new Date(m.moved_at).toISOString() >= monthStartIso,
-  );
-  const weekAgo = new Date();
-  weekAgo.setDate(weekAgo.getDate() - 7);
-  const openInCount = ins.filter(
-    (m) => new Date(m.moved_at) >= weekAgo,
-  ).length;
+    const ins = movRes.data ?? [];
+    const monthIns = ins.filter((m) => {
+      try {
+        return new Date(m.moved_at).toISOString() >= monthStartIso;
+      } catch {
+        return false;
+      }
+    });
+    const weekAgo = new Date();
+    weekAgo.setDate(weekAgo.getDate() - 7);
+    const openInCount = ins.filter((m) => {
+      try {
+        return new Date(m.moved_at) >= weekAgo;
+      } catch {
+        return false;
+      }
+    }).length;
 
-  let monthPurchase = 0;
-  for (const m of monthIns) monthPurchase += Number(m.total_amount) || 0;
+    let monthPurchase = 0;
+    for (const m of monthIns) monthPurchase += Number(m.total_amount) || 0;
 
-  const debtMap = new Map<string, { name: string; total: number }>();
-  for (const m of ins) {
-    const sid = m.supplier_id as string;
-    const name =
-      (m.suppliers as { name?: string } | null)?.name ?? "Tedarikçi";
-    const cur = debtMap.get(sid) ?? { name, total: 0 };
-    cur.total += Number(m.total_amount) || 0;
-    debtMap.set(sid, cur);
-  }
-  const bySupplierDebt = [...debtMap.entries()]
-    .map(([supplierId, v]) => ({
-      supplierId,
-      name: v.name,
-      total: v.total,
-    }))
-    .sort((a, b) => b.total - a.total);
-
-  const recentIns = ins.slice(0, 6).map((m) => ({
-    id: m.id as string,
-    name: m.product_name_snapshot as string,
-    movedAt: m.moved_at as string,
-    amount: Number(m.total_amount) || 0,
-    qty: Number(m.quantity) || 0,
-    supplier:
-      (m.suppliers as { name?: string } | null)?.name ?? "—",
-  }));
-
-  // Son 6 ay trend (alış girişleri)
-  const trendMap = new Map<string, number>();
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date();
-    d.setMonth(d.getMonth() - i);
-    const key = formatInTimeZone(d, TZ, "yyyy-MM");
-    trendMap.set(key, 0);
-  }
-  for (const m of ins) {
-    const key = formatInTimeZone(new Date(m.moved_at), TZ, "yyyy-MM");
-    if (trendMap.has(key)) {
-      trendMap.set(key, (trendMap.get(key) ?? 0) + (Number(m.total_amount) || 0));
+    const debtMap = new Map<string, { name: string; total: number }>();
+    for (const m of ins) {
+      const sid = (m.supplier_id as string) || "unknown";
+      const rel = m.suppliers as
+        | { name?: string }
+        | { name?: string }[]
+        | null;
+      const name = Array.isArray(rel)
+        ? (rel[0]?.name ?? "Tedarikçi")
+        : (rel?.name ?? "Tedarikçi");
+      const cur = debtMap.get(sid) ?? { name, total: 0 };
+      cur.total += Number(m.total_amount) || 0;
+      debtMap.set(sid, cur);
     }
-  }
-  const { tr } = await import("date-fns/locale");
-  const trendTr = [...trendMap.entries()].map(([ym, amount]) => ({
-    label: formatInTimeZone(new Date(`${ym}-15T12:00:00+03:00`), TZ, "MMM", {
-      locale: tr,
-    }),
-    amount,
-  }));
+    const bySupplierDebt = [...debtMap.entries()]
+      .map(([supplierId, v]) => ({
+        supplierId,
+        name: v.name,
+        total: v.total,
+      }))
+      .sort((a, b) => b.total - a.total);
 
-  return {
-    openInCount,
-    stockCost,
-    monthPurchase,
-    totalInCount: ins.length,
-    recentIns,
-    trend: trendTr,
-    bySupplierDebt,
-  };
+    const recentIns = ins.slice(0, 6).map((m) => {
+      const rel = m.suppliers as
+        | { name?: string }
+        | { name?: string }[]
+        | null;
+      const supplier = Array.isArray(rel)
+        ? (rel[0]?.name ?? "—")
+        : (rel?.name ?? "—");
+      return {
+        id: m.id as string,
+        name: m.product_name_snapshot as string,
+        movedAt: m.moved_at as string,
+        amount: Number(m.total_amount) || 0,
+        qty: Number(m.quantity) || 0,
+        supplier,
+      };
+    });
+
+    const trendMap = new Map<string, number>();
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date();
+      d.setMonth(d.getMonth() - i);
+      const key = formatInTimeZone(d, TZ, "yyyy-MM");
+      trendMap.set(key, 0);
+    }
+    for (const m of ins) {
+      try {
+        const key = formatInTimeZone(new Date(m.moved_at), TZ, "yyyy-MM");
+        if (trendMap.has(key)) {
+          trendMap.set(
+            key,
+            (trendMap.get(key) ?? 0) + (Number(m.total_amount) || 0),
+          );
+        }
+      } catch {
+        /* skip bad dates */
+      }
+    }
+    const { tr } = await import("date-fns/locale");
+    const trendTr = [...trendMap.entries()].map(([ym, amount]) => ({
+      label: formatInTimeZone(new Date(`${ym}-15T12:00:00+03:00`), TZ, "MMM", {
+        locale: tr,
+      }),
+      amount,
+    }));
+
+    return {
+      openInCount,
+      stockCost,
+      monthPurchase,
+      totalInCount: ins.length,
+      recentIns,
+      trend: trendTr,
+      bySupplierDebt,
+    };
+  } catch {
+    return emptyStats();
+  }
 }
 
 export async function getSupplierProductCounts(): Promise<
   Array<{ id: string; name: string; count: number; is_active: boolean }>
 > {
-  return getCachedSupplierProductCounts();
+  try {
+    return await getCachedSupplierProductCounts();
+  } catch {
+    return [];
+  }
 }

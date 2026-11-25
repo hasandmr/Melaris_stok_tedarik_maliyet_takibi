@@ -10,6 +10,16 @@ async function admin() {
   });
 }
 
+async function safeAdmin() {
+  try {
+    if (!isSupabaseConfigured()) return null;
+    if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return null;
+    return await admin();
+  } catch {
+    return null;
+  }
+}
+
 async function fetchAllPages<T>(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>,
@@ -33,16 +43,20 @@ const PRODUCT_COLS =
 
 export const getCachedActiveProducts = unstable_cache(
   async () => {
-    if (!isSupabaseConfigured()) return [];
-    const supabase = await admin();
-    return fetchAllPages(async (from, to) =>
-      supabase
-        .from("products")
-        .select(PRODUCT_COLS)
-        .eq("is_active", true)
-        .order("name")
-        .range(from, to),
-    );
+    try {
+      const supabase = await safeAdmin();
+      if (!supabase) return [];
+      return await fetchAllPages(async (from, to) =>
+        supabase
+          .from("products")
+          .select(PRODUCT_COLS)
+          .eq("is_active", true)
+          .order("name")
+          .range(from, to),
+      );
+    } catch {
+      return [];
+    }
   },
   ["melaris-active-products-v1"],
   { revalidate: 120, tags: ["products"] },
@@ -50,17 +64,22 @@ export const getCachedActiveProducts = unstable_cache(
 
 export const getCachedProductsBySupplier = unstable_cache(
   async (supplierId: string) => {
-    if (!isSupabaseConfigured() || !supplierId) return [];
-    const supabase = await admin();
-    return fetchAllPages(async (from, to) =>
-      supabase
-        .from("products")
-        .select(PRODUCT_COLS)
-        .eq("is_active", true)
-        .eq("supplier_id", supplierId)
-        .order("name")
-        .range(from, to),
-    );
+    try {
+      if (!supplierId) return [];
+      const supabase = await safeAdmin();
+      if (!supabase) return [];
+      return await fetchAllPages(async (from, to) =>
+        supabase
+          .from("products")
+          .select(PRODUCT_COLS)
+          .eq("is_active", true)
+          .eq("supplier_id", supplierId)
+          .order("name")
+          .range(from, to),
+      );
+    } catch {
+      return [];
+    }
   },
   ["melaris-products-by-supplier-v1"],
   { revalidate: 120, tags: ["products"] },
@@ -68,13 +87,20 @@ export const getCachedProductsBySupplier = unstable_cache(
 
 export const getCachedSuppliers = unstable_cache(
   async (includeInactive: boolean) => {
-    if (!isSupabaseConfigured()) return [];
-    const supabase = await admin();
-    let q = supabase.from("suppliers").select("id, name, notes, is_active, created_by, created_at, updated_at").order("name");
-    if (!includeInactive) q = q.eq("is_active", true);
-    const { data, error } = await q;
-    if (error || !data) return [];
-    return data;
+    try {
+      const supabase = await safeAdmin();
+      if (!supabase) return [];
+      let q = supabase
+        .from("suppliers")
+        .select("id, name, notes, is_active, created_by, created_at, updated_at")
+        .order("name");
+      if (!includeInactive) q = q.eq("is_active", true);
+      const { data, error } = await q;
+      if (error || !data) return [];
+      return data;
+    } catch {
+      return [];
+    }
   },
   ["melaris-suppliers-v1"],
   { revalidate: 120, tags: ["suppliers"] },
@@ -85,8 +111,8 @@ const STOCK_TRACK_COLS =
 
 export const getCachedStockTracking = unstable_cache(
   async () => {
-    if (!isSupabaseConfigured()) return [];
-    const supabase = await admin();
+    const supabase = await safeAdmin();
+    if (!supabase) return [];
     try {
       return await fetchAllPages(async (from, to) =>
         supabase
@@ -100,19 +126,23 @@ export const getCachedStockTracking = unstable_cache(
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (/quality_name/i.test(msg)) {
-        return fetchAllPages(async (from, to) =>
-          supabase
-            .from("stock_tracking")
-            .select(
-              "id, product_name, size_label, quantity, supplier_name, note, sort_order, created_at, updated_at",
-            )
-            .order("sort_order", { ascending: true })
-            .order("product_name", { ascending: true })
-            .order("size_label", { ascending: true })
-            .range(from, to),
-        );
+        try {
+          return await fetchAllPages(async (from, to) =>
+            supabase
+              .from("stock_tracking")
+              .select(
+                "id, product_name, size_label, quantity, supplier_name, note, sort_order, created_at, updated_at",
+              )
+              .order("sort_order", { ascending: true })
+              .order("product_name", { ascending: true })
+              .order("size_label", { ascending: true })
+              .range(from, to),
+          );
+        } catch {
+          return [];
+        }
       }
-      throw e;
+      return [];
     }
   },
   ["melaris-stock-tracking-v1"],
@@ -121,28 +151,32 @@ export const getCachedStockTracking = unstable_cache(
 
 export const getCachedSupplierProductCounts = unstable_cache(
   async () => {
-    if (!isSupabaseConfigured()) return [];
-    const supabase = await admin();
-    const [{ data: suppliers }, productRows] = await Promise.all([
-      supabase.from("suppliers").select("id, name, is_active").order("name"),
-      fetchAllPages<{ supplier_id: string }>(async (from, to) =>
-        supabase
-          .from("products")
-          .select("supplier_id")
-          .eq("is_active", true)
-          .range(from, to),
-      ),
-    ]);
-    const counts = new Map<string, number>();
-    for (const p of productRows) {
-      counts.set(p.supplier_id, (counts.get(p.supplier_id) ?? 0) + 1);
+    try {
+      const supabase = await safeAdmin();
+      if (!supabase) return [];
+      const [{ data: suppliers }, productRows] = await Promise.all([
+        supabase.from("suppliers").select("id, name, is_active").order("name"),
+        fetchAllPages<{ supplier_id: string }>(async (from, to) =>
+          supabase
+            .from("products")
+            .select("supplier_id")
+            .eq("is_active", true)
+            .range(from, to),
+        ),
+      ]);
+      const counts = new Map<string, number>();
+      for (const p of productRows) {
+        counts.set(p.supplier_id, (counts.get(p.supplier_id) ?? 0) + 1);
+      }
+      return (suppliers ?? []).map((s) => ({
+        id: s.id as string,
+        name: s.name as string,
+        is_active: Boolean(s.is_active),
+        count: counts.get(s.id as string) ?? 0,
+      }));
+    } catch {
+      return [];
     }
-    return (suppliers ?? []).map((s) => ({
-      id: s.id as string,
-      name: s.name as string,
-      is_active: Boolean(s.is_active),
-      count: counts.get(s.id as string) ?? 0,
-    }));
   },
   ["melaris-supplier-counts-v2"],
   { revalidate: 120, tags: ["products", "suppliers"] },
@@ -151,23 +185,27 @@ export const getCachedSupplierProductCounts = unstable_cache(
 /** Panel stok maliyeti — yalnızca qty × alış fiyatı kolonları. */
 export const getCachedStockCost = unstable_cache(
   async () => {
-    if (!isSupabaseConfigured()) return 0;
-    const supabase = await admin();
-    const rows = await fetchAllPages<{
-      stock_qty: number | null;
-      purchase_price: number | null;
-    }>(async (from, to) =>
-      supabase
-        .from("products")
-        .select("stock_qty, purchase_price")
-        .eq("is_active", true)
-        .range(from, to),
-    );
-    let total = 0;
-    for (const p of rows) {
-      total += (Number(p.stock_qty) || 0) * (Number(p.purchase_price) || 0);
+    try {
+      const supabase = await safeAdmin();
+      if (!supabase) return 0;
+      const rows = await fetchAllPages<{
+        stock_qty: number | null;
+        purchase_price: number | null;
+      }>(async (from, to) =>
+        supabase
+          .from("products")
+          .select("stock_qty, purchase_price")
+          .eq("is_active", true)
+          .range(from, to),
+      );
+      let total = 0;
+      for (const p of rows) {
+        total += (Number(p.stock_qty) || 0) * (Number(p.purchase_price) || 0);
+      }
+      return total;
+    } catch {
+      return 0;
     }
-    return total;
   },
   ["melaris-stock-cost-v1"],
   { revalidate: 60, tags: ["products"] },

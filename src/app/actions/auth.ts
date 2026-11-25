@@ -1,5 +1,6 @@
 "use server";
 
+import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -63,8 +64,10 @@ export async function loginAction(
     if (error) {
       return { error: "E-posta veya şifre hatalı." };
     }
-    return { success: "Giriş başarılı.", redirectTo: "/dashboard" };
-  } catch {
+    // Cookie’ler bu yanıtta set edilir; client push yerine sunucu yönlendirmesi
+    redirect("/dashboard");
+  } catch (e) {
+    if (isRedirectError(e)) throw e;
     return { error: "Giriş sırasında bir hata oluştu. Tekrar deneyin." };
   }
 }
