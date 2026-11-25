@@ -138,3 +138,17 @@ export type ReturnTracking = {
   created_at: string;
   updated_at: string;
 };
+
+/** Depoya fazla çekilen satış ürünleri (ÜRÜN ADI / EBAT / ADET). */
+export type StockTrackingItem = {
+  id: string;
+  product_name: string;
+  size_label: string;
+  quantity: number;
+  supplier_name: string | null;
+  note: string | null;
+  sort_order: number;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};

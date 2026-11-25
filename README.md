@@ -9,8 +9,9 @@ Web tabanlı yönetim paneli (Next.js, TypeScript, Tailwind, shadcn/ui, Supabase
 - Birincil yönetici (`mcdnms27@gmail.com`) düşürülemez / silinemez
 - Tedarikçiler, ürünler, stok hareketleri, Excel içe aktarım
 - Raporlar: günlük / aylık (günlere göre accordion), filtreler, Excel ve PDF
-- Tedarik paneli: Satın Alma, katalog grid/sepet, toplu sipariş, hesap özeti, iade takip
+- Tedarik paneli: Satın Alma, katalog grid/sepet, toplu sipariş, hesap özeti, iade takip, stok takibi
 - İade takip: e-ticaret iadeleri (kargo, müşteri, ebat, onay/tamamlandı renkleri)
+- Stok takibi: depo satış stoku (ürün adı / ebat / adet, seri filtre, çok sütunlu görünüm)
 - Kalite bazlı m² fiyat güncelleme (ürün yönetimi)
 - Melaris logo ve kurumsal zeytin yeşili palet (`#84903C`) — turuncu tema yok
 - TR arayüz, ₺, tarihler `GG.AA.YYYY`, saat dilimi `Europe/Istanbul`
