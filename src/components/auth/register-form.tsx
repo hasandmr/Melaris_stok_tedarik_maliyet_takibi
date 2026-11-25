@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { registerAction, type AuthState } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +12,15 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 const initial: AuthState = {};
 
 export function RegisterForm() {
+  const router = useRouter();
   const [state, action, pending] = useActionState(registerAction, initial);
+
+  useEffect(() => {
+    if (state.redirectTo) {
+      router.push(state.redirectTo);
+      router.refresh();
+    }
+  }, [state.redirectTo, router]);
 
   return (
     <form action={action} className="space-y-4">
@@ -20,13 +29,24 @@ export function RegisterForm() {
           <AlertDescription>{state.error}</AlertDescription>
         </Alert>
       )}
+      {state.success && !state.error && (
+        <Alert>
+          <AlertDescription>{state.success}</AlertDescription>
+        </Alert>
+      )}
       <div className="space-y-2">
         <Label htmlFor="fullName">Ad soyad</Label>
         <Input id="fullName" name="fullName" required />
       </div>
       <div className="space-y-2">
         <Label htmlFor="email">E-posta</Label>
-        <Input id="email" name="email" type="email" autoComplete="email" required />
+        <Input
+          id="email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          required
+        />
       </div>
       <div className="space-y-2">
         <Label htmlFor="password">Şifre</Label>
@@ -48,7 +68,10 @@ export function RegisterForm() {
       </p>
       <p className="text-center text-sm text-muted-foreground">
         Zaten hesabınız var mı?{" "}
-        <Link href="/giris" className="text-primary underline-offset-4 hover:underline">
+        <Link
+          href="/giris"
+          className="text-primary underline-offset-4 hover:underline"
+        >
           Giriş yapın
         </Link>
       </p>
