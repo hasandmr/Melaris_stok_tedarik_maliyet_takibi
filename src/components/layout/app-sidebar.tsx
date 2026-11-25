@@ -4,77 +4,154 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Boxes,
   ClipboardList,
+  Download,
   FileUp,
   LayoutDashboard,
   Package,
+  PackagePlus,
   ScrollText,
+  ShoppingBag,
+  ShoppingCart,
   Truck,
   Users,
   Warehouse,
+  Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Profile } from "@/types/database";
+import { logoutAction } from "@/app/actions/auth";
+import { Button } from "@/components/ui/button";
 
-const nav = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/tedarikciler", label: "Tedarikçiler", icon: Truck },
-  { href: "/urunler", label: "Ürünler", icon: Package },
+const mainNav = [
+  { href: "/dashboard", label: "Panel", icon: LayoutDashboard },
+  { href: "/siparislerim", label: "Siparişlerim", icon: ShoppingBag },
+  { href: "/satin-alma", label: "Satın Alma", icon: Truck },
+  { href: "/katalog", label: "Ürün Kataloğu", icon: Package },
+  { href: "/toplu-siparis", label: "Toplu Sipariş Ekle", icon: PackagePlus },
+  { href: "/hesap-ozeti", label: "Hesap Özeti", icon: Wallet },
+  { href: "/stok-indirme", label: "Stok İndirme", icon: Download },
+];
+
+const opsNav = [
   { href: "/stok", label: "Stok hareketleri", icon: Warehouse },
   { href: "/raporlar", label: "Raporlar", icon: ClipboardList },
+  { href: "/tedarikciler", label: "Tedarikçiler", icon: Truck },
+  { href: "/urunler", label: "Ürün yönetimi", icon: Package },
 ];
 
 const adminNav = [
   { href: "/ice-aktar", label: "Excel içe aktar", icon: FileUp },
   { href: "/kullanicilar", label: "Kullanıcılar", icon: Users },
-  { href: "/denetim", label: "Denetim kayıtları", icon: ScrollText },
+  { href: "/denetim", label: "Denetim", icon: ScrollText },
 ];
+
+function NavLink({
+  href,
+  label,
+  icon: Icon,
+  active,
+}: {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  active: boolean;
+}) {
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm transition-colors",
+        active
+          ? "bg-[var(--melaris-brand)] font-medium text-white"
+          : "text-sidebar-foreground/80 hover:bg-white/10 hover:text-white",
+      )}
+    >
+      <Icon className="size-4 shrink-0" />
+      {label}
+    </Link>
+  );
+}
 
 export function AppSidebar({ profile }: { profile: Profile }) {
   const pathname = usePathname();
-  const items =
-    profile.role === "admin" ? [...nav, ...adminNav] : nav;
+  const isActive = (href: string) =>
+    pathname === href || pathname.startsWith(`${href}/`);
 
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-border bg-sidebar text-sidebar-foreground">
-      <div className="flex h-16 items-center gap-2 border-b border-sidebar-border px-4">
+    <aside className="flex h-full w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground">
+      <div className="flex flex-col gap-1 border-b border-sidebar-border px-4 py-4">
         <Image
           src="/melaris-logo.png"
           alt="Melaris Halı"
-          width={140}
-          height={46}
-          className="h-9 w-auto"
+          width={150}
+          height={48}
+          className="h-10 w-auto brightness-110"
           priority
         />
+        <p className="text-[10px] font-medium tracking-wide text-sidebar-foreground/60 uppercase">
+          Halı tedarik paneli
+        </p>
       </div>
-      <nav className="flex-1 space-y-1 p-3">
-        {items.map((item) => {
-          const active =
-            pathname === item.href || pathname.startsWith(`${item.href}/`);
-          const Icon = item.icon;
-          return (
-            <Link
+
+      <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+        {mainNav.map((item) => (
+          <NavLink
+            key={item.href}
+            {...item}
+            active={isActive(item.href)}
+          />
+        ))}
+        <div className="my-3 border-t border-sidebar-border pt-3">
+          <p className="mb-1 px-3 text-[10px] font-medium tracking-wide text-sidebar-foreground/50 uppercase">
+            Operasyon
+          </p>
+          {opsNav.map((item) => (
+            <NavLink
               key={item.href}
-              href={item.href}
-              className={cn(
-                "flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors",
-                active
-                  ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-                  : "text-sidebar-foreground/80 hover:bg-sidebar-accent/70",
-              )}
-            >
-              <Icon className="size-4 shrink-0" />
-              {item.label}
-            </Link>
-          );
-        })}
-      </nav>
-      <div className="border-t border-sidebar-border p-3 text-xs text-muted-foreground">
-        <div className="flex items-center gap-2">
-          <Boxes className="size-3.5" />
-          Melaris stok paneli
+              {...item}
+              active={isActive(item.href)}
+            />
+          ))}
         </div>
+        {profile.role === "admin" && (
+          <div className="my-3 border-t border-sidebar-border pt-3">
+            <p className="mb-1 px-3 text-[10px] font-medium tracking-wide text-sidebar-foreground/50 uppercase">
+              Yönetim
+            </p>
+            {adminNav.map((item) => (
+              <NavLink
+                key={item.href}
+                {...item}
+                active={isActive(item.href)}
+              />
+            ))}
+          </div>
+        )}
+      </nav>
+
+      <div className="border-t border-sidebar-border p-3">
+        <Link
+          href="/sepet"
+          className={cn(
+            "mb-2 flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm",
+            isActive("/sepet")
+              ? "bg-[var(--melaris-brand)] text-white"
+              : "text-sidebar-foreground/80 hover:bg-white/10",
+          )}
+        >
+          <ShoppingCart className="size-4" />
+          Sepetim
+        </Link>
+        <form action={logoutAction}>
+          <Button
+            type="submit"
+            variant="ghost"
+            className="w-full justify-start text-sidebar-foreground/70 hover:bg-white/10 hover:text-white"
+          >
+            Çıkış Yap
+          </Button>
+        </form>
       </div>
     </aside>
   );

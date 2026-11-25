@@ -82,13 +82,14 @@
   --chart-4: #5c6452;
   --chart-5: #c5ceb0;
   --radius: 0.5rem;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #1f2418;
+  /* Koyu sidebar + Melaris zeytin vurgu (turuncu yok) */
+  --sidebar: #1f2418;
+  --sidebar-foreground: #f0f2ea;
   --sidebar-primary: #84903c;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e8ecdc;
-  --sidebar-accent-foreground: #1f2418;
-  --sidebar-border: #d9ded0;
+  --sidebar-accent: #84903c;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #3a4130;
   --sidebar-ring: #84903c;
 }
 

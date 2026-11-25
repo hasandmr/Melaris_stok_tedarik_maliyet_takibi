@@ -193,7 +193,85 @@ export async function setProductActiveAction(
 
   revalidatePath("/urunler");
   revalidatePath("/dashboard");
+  revalidatePath("/katalog");
   return {
     success: isActive ? "Ürün aktifleştirildi." : "Ürün pasife alındı.",
+  };
+}
+
+/** Seçilen kalitedeki tüm ürünlerin m² birim fiyatını günceller; Total = m² × birim. */
+export async function updateQualityUnitPriceAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const profile = await getCurrentProfile();
+  if (!isAdmin(profile) || !isSupabaseConfigured()) {
+    return { error: "Bu işlem için yetkiniz yok." };
+  }
+
+  const quality = String(formData.get("quality_name") || "").trim();
+  const supplierId = String(formData.get("supplier_id") || "").trim();
+  const unitRaw = formData.get("unit_price_per_m2");
+  const unit = Number(unitRaw);
+  if (!quality) return { error: "Kalite seçin." };
+  if (!Number.isFinite(unit) || unit < 0) {
+    return { error: "Geçerli birim fiyat girin." };
+  }
+
+  const { createClient } = await import("@/lib/supabase/server");
+  const supabase = await createClient();
+
+  let query = supabase
+    .from("products")
+    .select("id, purchase_price, area_m2, unit_price_per_m2, quality_name")
+    .eq("quality_name", quality)
+    .eq("is_active", true);
+  if (supplierId) query = query.eq("supplier_id", supplierId);
+
+  const { data: rows, error } = await query;
+  if (error || !rows?.length) {
+    return { error: "Bu kalitede ürün bulunamadı." };
+  }
+
+  let updated = 0;
+  for (const row of rows) {
+    const area = row.area_m2 != null ? Number(row.area_m2) : null;
+    const purchase =
+      area != null && area > 0
+        ? Math.round(area * unit * 100) / 100
+        : Number(row.purchase_price);
+    const { error: uErr } = await supabase
+      .from("products")
+      .update({
+        unit_price_per_m2: unit,
+        purchase_price: purchase,
+      })
+      .eq("id", row.id);
+    if (!uErr) {
+      updated += 1;
+      if (Number(row.purchase_price) !== purchase) {
+        await supabase.from("price_history").insert({
+          product_id: row.id,
+          old_price: row.purchase_price,
+          new_price: purchase,
+          changed_by: profile!.id,
+        });
+      }
+    }
+  }
+
+  await writeAuditLog(supabase, {
+    actorId: profile!.id,
+    action: "product.quality_price_update",
+    entityType: "product",
+    entityId: null,
+    after: { quality, unit, updated, supplierId: supplierId || null },
+  });
+
+  revalidatePath("/urunler");
+  revalidatePath("/katalog");
+  revalidatePath("/dashboard");
+  return {
+    success: `${quality}: ${updated} ürün güncellendi (₺${unit}/m²).`,
   };
 }

@@ -8,6 +8,7 @@ import {
   createProductAction,
   setProductActiveAction,
   updateProductAction,
+  updateQualityUnitPriceAction,
   type ActionState,
 } from "@/app/actions/products";
 import { formatMoneyTRY, formatNumberTR } from "@/lib/format";
@@ -58,8 +59,27 @@ export function ProductsManager({
     updateProductAction,
     initial,
   );
+  const [qualityState, qualityAction, qualityPending] = useActionState(
+    updateQualityUnitPriceAction,
+    initial,
+  );
   const [editing, setEditing] = useState<ProductWithSupplier | null>(null);
   const [pending, startTransition] = useTransition();
+
+  const qualityCounts = (() => {
+    const map = new Map<string, { count: number; unit: number | null }>();
+    for (const p of products) {
+      const q = (p.quality_name ?? "").trim();
+      if (!q) continue;
+      const cur = map.get(q) ?? { count: 0, unit: null };
+      cur.count += 1;
+      if (cur.unit == null && p.unit_price_per_m2 != null) {
+        cur.unit = Number(p.unit_price_per_m2);
+      }
+      map.set(q, cur);
+    }
+    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0], "tr"));
+  })();
 
   function applyFilters(formData: FormData) {
     const params = new URLSearchParams(searchParams.toString());
@@ -74,6 +94,65 @@ export function ProductsManager({
 
   return (
     <div className="space-y-6">
+      {isAdminUser && qualityCounts.length > 0 && (
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+          <h2 className="text-sm font-semibold">Kalite bazlı fiyat güncelle</h2>
+          <p className="mb-3 text-xs text-muted-foreground">
+            Seçilen kalitedeki tüm ürünlerin m² birim fiyatını tek seferde
+            değiştirir; Total = m² × birim.
+          </p>
+          {qualityState.error && (
+            <Alert variant="destructive" className="mb-3">
+              <AlertDescription>{qualityState.error}</AlertDescription>
+            </Alert>
+          )}
+          {qualityState.success && (
+            <Alert className="mb-3">
+              <AlertDescription>{qualityState.success}</AlertDescription>
+            </Alert>
+          )}
+          <form
+            action={qualityAction}
+            className="grid gap-3 md:grid-cols-[1fr_160px_auto]"
+          >
+            <input type="hidden" name="supplier_id" value={initialSupplierId} />
+            <div className="space-y-1.5">
+              <Label htmlFor="quality_name">Kalite</Label>
+              <select
+                id="quality_name"
+                name="quality_name"
+                required
+                className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
+                defaultValue={qualityCounts[0]?.[0]}
+              >
+                {qualityCounts.map(([name, meta]) => (
+                  <option key={name} value={name}>
+                    {name} ({meta.count} ürün)
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="unit_price_per_m2">Yeni birim fiyat (m²)</Label>
+              <Input
+                id="unit_price_per_m2"
+                name="unit_price_per_m2"
+                type="number"
+                min={0}
+                step="0.01"
+                required
+                defaultValue={qualityCounts[0]?.[1].unit ?? ""}
+              />
+            </div>
+            <div className="flex items-end">
+              <Button type="submit" disabled={qualityPending}>
+                {qualityPending ? "Güncelleniyor…" : "Kaliteyi Güncelle"}
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+
       <form
         className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-end"
         action={applyFilters}

@@ -1,133 +1,221 @@
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { getCurrentProfile, isAdmin } from "@/lib/auth";
-import { getProductCount } from "@/lib/products";
-import { listAllSuppliers } from "@/lib/suppliers";
-import { getDashboardStockStats } from "@/lib/stock-queries";
-import { formatMoneyTRY, formatNumberTR } from "@/lib/format";
 import Link from "next/link";
+import {
+  AlertTriangle,
+  BarChart3,
+  Package,
+  ShoppingCart,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
+import { getCurrentProfile } from "@/lib/auth";
+import { getPanelDashboardStats } from "@/lib/panel-stats";
+import { formatDateTR, formatMoneyTRY, formatNumberTR } from "@/lib/format";
+import { Badge } from "@/components/ui/badge";
+import { LinkButton } from "@/components/ui/link-button";
 
 export default async function DashboardPage() {
   const profile = await getCurrentProfile();
-  const [suppliers, productCount, stockStats] = await Promise.all([
-    listAllSuppliers(),
-    getProductCount(),
-    getDashboardStockStats(),
-  ]);
-  const admin = isAdmin(profile);
-  const activeSuppliers = suppliers.filter((s) => s.is_active);
+  const stats = await getPanelDashboardStats();
+  const topDebt = stats.bySupplierDebt[0]?.total ?? 0;
+  const secondDebt = stats.bySupplierDebt[1]?.total ?? 0;
+  const restDebt = stats.bySupplierDebt
+    .slice(2)
+    .reduce((s, x) => s + x.total, 0);
+  const maxTrend = Math.max(1, ...stats.trend.map((t) => t.amount));
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-        <p className="text-sm text-muted-foreground">
-          Genel stok ve tedarik durumu
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
+            Hoş Geldiniz, {profile?.full_name}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Melaris Halı tedarik paneli · stok ve sipariş özeti
+          </p>
+        </div>
+        <LinkButton href="/satin-alma">
+          <ShoppingCart className="size-4" />
+          Yeni Sipariş Ver
+        </LinkButton>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Toplam ürün</CardDescription>
-            <CardTitle className="text-3xl">{productCount}</CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            {productCount === 0
-              ? "Excel aktarımı: menü → Excel içe aktar"
-              : "Ürünler sayfasından yönetin"}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Aktif tedarikçi</CardDescription>
-            <CardTitle className="text-3xl">{activeSuppliers.length}</CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Toplam kayıt: {suppliers.length}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Toplam stok</CardDescription>
-            <CardTitle className="text-3xl">
-              {formatNumberTR(stockStats.totalQty, 3)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Aktif ürünlerin stok adedi
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Stok maliyeti</CardDescription>
-            <CardTitle className="text-3xl">
-              {formatMoneyTRY(stockStats.totalCost)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Total Fiyat × stok
-          </CardContent>
-        </Card>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Son 7 gün giriş"
+          value={`${stats.openInCount} hareket`}
+          icon={<ShoppingCart className="size-5 text-[var(--melaris-brand)]" />}
+        />
+        <StatCard
+          label="Stok maliyeti"
+          value={formatMoneyTRY(stats.stockCost)}
+          valueClass="text-destructive"
+          icon={<Wallet className="size-5 text-destructive" />}
+        />
+        <StatCard
+          label="Bu ay alış"
+          value={formatMoneyTRY(stats.monthPurchase)}
+          icon={<TrendingUp className="size-5 text-[var(--melaris-brand-dark)]" />}
+        />
+        <StatCard
+          label="Toplam alış hareketi"
+          value={`${stats.totalInCount} kayıt`}
+          icon={<BarChart3 className="size-5 text-muted-foreground" />}
+        />
+      </div>
+
+      <div className="grid gap-3 lg:grid-cols-3">
+        <PayCard
+          title="En yüksek tedarikçi tutarı"
+          amount={topDebt}
+          note={
+            stats.bySupplierDebt[0]
+              ? stats.bySupplierDebt[0].name
+              : "Henüz alış yok"
+          }
+          tone="danger"
+          icon={<AlertTriangle className="size-5" />}
+        />
+        <PayCard
+          title="İkinci tedarikçi"
+          amount={secondDebt}
+          note={stats.bySupplierDebt[1]?.name ?? "—"}
+          tone="warn"
+          icon={<Package className="size-5" />}
+        />
+        <PayCard
+          title="Diğer tedarikçiler"
+          amount={restDebt}
+          note={`${Math.max(0, stats.bySupplierDebt.length - 2)} tedarikçi`}
+          tone="neutral"
+          icon={<Wallet className="size-5" />}
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Tedarikçiler</CardTitle>
-            <CardDescription>
-              <Link href="/tedarikciler" className="underline-offset-4 hover:underline">
-                Tümünü yönet
-              </Link>
-              {" · "}
-              <Link href="/raporlar?preset=month" className="underline-offset-4 hover:underline">
-                Aylık rapor
-              </Link>
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            {suppliers.map((s) => (
-              <Link key={s.id} href={`/raporlar?preset=month&supplier=${s.id}`}>
-                <Badge variant={s.is_active ? "secondary" : "outline"}>
-                  {s.name}
-                </Badge>
-              </Link>
-            ))}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Oturum</CardTitle>
-            <CardDescription>Yetki özeti</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <p>
-              Rol:{" "}
-              <span className="font-medium">
-                {admin ? "Yönetici" : "Standart kullanıcı"}
-              </span>
-            </p>
-            <p>
-              Negatif stok:{" "}
-              <span className="font-medium">çıkış tamamen engelli</span>
-            </p>
-            {admin && (
-              <p>
-                Excel aktarım:{" "}
-                <Link href="/ice-aktar" className="underline-offset-4 hover:underline">
-                  /ice-aktar
-                </Link>
-              </p>
+        <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-semibold">Son alış hareketleri</h2>
+            <Link
+              href="/siparislerim"
+              className="text-sm text-[var(--melaris-brand-dark)] underline-offset-4 hover:underline"
+            >
+              Tümünü Gör
+            </Link>
+          </div>
+          <ul className="space-y-3">
+            {stats.recentIns.length === 0 && (
+              <li className="py-6 text-center text-sm text-muted-foreground">
+                Henüz alış hareketi yok.{" "}
+                <Link href="/satin-alma" className="underline">
+                  Satın alma
+                </Link>{" "}
+                ile başlayın.
+              </li>
             )}
-          </CardContent>
-        </Card>
+            {stats.recentIns.map((m) => (
+              <li
+                key={m.id}
+                className="flex items-center justify-between gap-3 border-b border-border/70 pb-3 last:border-0"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{m.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatDateTR(m.movedAt)} · {m.supplier} ·{" "}
+                    {formatNumberTR(m.qty, 3)} adet
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <Badge variant="secondary">Depo girişi</Badge>
+                  <span className="text-sm font-medium tabular-nums">
+                    {formatMoneyTRY(m.amount)}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+          <h2 className="mb-4 font-semibold">Alış trendi (6 ay)</h2>
+          <div className="flex h-48 items-end gap-2 px-1">
+            {stats.trend.map((t) => (
+              <div
+                key={t.label}
+                className="flex flex-1 flex-col items-center gap-1"
+              >
+                <div
+                  className="w-full rounded-t-md bg-[var(--melaris-brand)]/85"
+                  style={{
+                    height: `${Math.max(4, (t.amount / maxTrend) * 100)}%`,
+                  }}
+                  title={formatMoneyTRY(t.amount)}
+                />
+                <span className="text-[10px] text-muted-foreground capitalize">
+                  {t.label}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
+    </div>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  icon,
+  valueClass,
+}: {
+  label: string;
+  value: string;
+  icon: React.ReactNode;
+  valueClass?: string;
+}) {
+  return (
+    <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+      <div className="mb-3 flex items-center justify-between">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        {icon}
+      </div>
+      <p className={`text-xl font-semibold tabular-nums ${valueClass ?? ""}`}>
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function PayCard({
+  title,
+  amount,
+  note,
+  tone,
+  icon,
+}: {
+  title: string;
+  amount: number;
+  note: string;
+  tone: "danger" | "warn" | "neutral";
+  icon: React.ReactNode;
+}) {
+  const color =
+    tone === "danger"
+      ? "text-destructive"
+      : tone === "warn"
+        ? "text-[var(--melaris-brand-dark)]"
+        : "text-foreground";
+  return (
+    <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+      <div className="mb-2 flex items-center justify-between text-muted-foreground">
+        <p className="text-sm font-medium text-foreground">{title}</p>
+        <span className={color}>{icon}</span>
+      </div>
+      <p className={`text-2xl font-semibold tabular-nums ${color}`}>
+        {formatMoneyTRY(amount)}
+      </p>
+      <p className="mt-1 text-xs text-muted-foreground">{note}</p>
     </div>
   );
 }
