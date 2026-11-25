@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
@@ -84,8 +84,6 @@ export async function createProductAction(
   revalidatePath("/katalog");
   revalidatePath("/satin-alma");
   revalidatePath("/dashboard");
-  revalidateTag("products");
-  revalidateTag("stock-tracking");
   return { success: "Ürün eklendi." };
 }
 
@@ -159,7 +157,6 @@ export async function updateProductAction(
   revalidatePath("/urunler");
   revalidatePath("/katalog");
   revalidatePath("/satin-alma");
-  revalidateTag("products");
   return { success: "Ürün güncellendi." };
 }
 
@@ -201,7 +198,6 @@ export async function setProductActiveAction(
   revalidatePath("/urunler");
   revalidatePath("/dashboard");
   revalidatePath("/katalog");
-  revalidateTag("products");
   return {
     success: isActive ? "Ürün aktifleştirildi." : "Ürün pasife alındı.",
   };
@@ -279,7 +275,6 @@ export async function updateQualityUnitPriceAction(
   revalidatePath("/urunler");
   revalidatePath("/katalog");
   revalidatePath("/dashboard");
-  revalidateTag("products");
   return {
     success: `${quality}: ${updated} ürün güncellendi (₺${unit}/m²).`,
   };

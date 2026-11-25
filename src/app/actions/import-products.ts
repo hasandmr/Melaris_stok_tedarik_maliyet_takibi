@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -173,9 +173,6 @@ export async function commitProductImportAction(
   revalidatePath("/urunler");
   revalidatePath("/dashboard");
   revalidatePath("/ice-aktar");
-  revalidateTag("products");
-  revalidateTag("stock-tracking");
-  revalidateTag("suppliers");
 
   return {
     success: "Aktarım tamamlandı.",

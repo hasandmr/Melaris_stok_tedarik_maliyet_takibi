@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { canAccessPanel, getCurrentProfile, isAdmin } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -201,8 +201,6 @@ export async function placeOrderAction(input: {
   revalidatePath("/hesap-ozeti");
   revalidatePath("/urunler");
   revalidatePath("/raporlar");
-  revalidateTag("products");
-  revalidateTag("stock-tracking");
 
   if (ok === 0) {
     return { error: errors[0] ?? "Sipariş kaydedilemedi." };
@@ -247,8 +245,6 @@ function revalidateOrderPaths() {
   revalidatePath("/hesap-ozeti");
   revalidatePath("/raporlar");
   revalidatePath("/urunler");
-  revalidateTag("products");
-  revalidateTag("stock-tracking");
 }
 
 /** Geçmiş alış kalemlerini toplu düzelt: sil / güncelle / ekle. */

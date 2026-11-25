@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
@@ -60,9 +60,6 @@ export async function createSupplierAction(
   revalidatePath("/satin-alma");
   revalidatePath("/stok-takibi");
   revalidatePath("/dashboard");
-  revalidateTag("suppliers");
-  revalidateTag("products");
-  revalidateTag("stock-tracking");
   return { success: "Tedarikçi eklendi." };
 }
 
@@ -119,7 +116,6 @@ export async function updateSupplierAction(
   });
 
   revalidatePath("/tedarikciler");
-  revalidateTag("suppliers");
   return { success: "Tedarikçi güncellendi." };
 }
 
@@ -160,7 +156,6 @@ export async function setSupplierActiveAction(
 
   revalidatePath("/tedarikciler");
   revalidatePath("/dashboard");
-  revalidateTag("suppliers");
   return {
     success: isActive ? "Tedarikçi aktifleştirildi." : "Tedarikçi pasife alındı.",
   };

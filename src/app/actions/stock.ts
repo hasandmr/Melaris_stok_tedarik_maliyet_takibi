@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -306,8 +306,6 @@ export async function createStockMovementAction(
       revalidatePath("/urunler");
       revalidatePath("/dashboard");
       revalidatePath("/raporlar");
-      revalidateTag("products");
-      revalidateTag("stock-tracking");
       return { success: "Stok hareketi kaydedildi." };
     }
 
@@ -337,8 +335,6 @@ export async function createStockMovementAction(
   revalidatePath("/urunler");
   revalidatePath("/dashboard");
   revalidatePath("/raporlar");
-  revalidateTag("products");
-  revalidateTag("stock-tracking");
   return { success: "Stok hareketi kaydedildi." };
 }
 
@@ -370,8 +366,6 @@ export async function reverseStockMovementAction(
       revalidatePath("/urunler");
       revalidatePath("/dashboard");
       revalidatePath("/raporlar");
-      revalidateTag("products");
-      revalidateTag("stock-tracking");
       return { success: "Ters kayıt oluşturuldu." };
     }
 
@@ -399,7 +393,5 @@ export async function reverseStockMovementAction(
   revalidatePath("/urunler");
   revalidatePath("/dashboard");
   revalidatePath("/raporlar");
-  revalidateTag("products");
-  revalidateTag("stock-tracking");
   return { success: "Ters kayıt oluşturuldu." };
 }

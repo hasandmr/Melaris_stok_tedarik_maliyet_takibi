@@ -1,6 +1,5 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { isSupabaseConfigured } from "@/lib/env";
-import { getCachedStockCost, getCachedSupplierProductCounts } from "@/lib/data-cache";
 import { istanbulDayBounds, istanbulTodayIsoDate } from "@/lib/reports";
 
 const TZ = "Europe/Istanbul";
@@ -37,17 +36,27 @@ export async function getPanelDashboardStats() {
     const monthStart = `${today.slice(0, 7)}-01`;
     const { startIso: monthStartIso } = istanbulDayBounds(monthStart);
 
-    const [stockCost, movRes] = await Promise.all([
-      getCachedStockCost().catch(() => 0),
+    const [productsRes, movRes] = await Promise.all([
+      supabase
+        .from("products")
+        .select("stock_qty, purchase_price")
+        .eq("is_active", true)
+        .limit(5000),
       supabase
         .from("stock_movements")
         .select(
-          "id, product_name_snapshot, moved_at, total_amount, quantity, movement_type, supplier_id, suppliers(id, name)",
+          "id, product_name_snapshot, moved_at, total_amount, quantity, supplier_id, suppliers(id, name)",
         )
         .eq("movement_type", "in")
         .order("moved_at", { ascending: false })
         .limit(400),
     ]);
+
+    let stockCost = 0;
+    for (const p of productsRes.data ?? []) {
+      stockCost +=
+        (Number(p.stock_qty) || 0) * (Number(p.purchase_price) || 0);
+    }
 
     const ins = movRes.data ?? [];
     const monthIns = ins.filter((m) => {
@@ -114,8 +123,7 @@ export async function getPanelDashboardStats() {
     for (let i = 5; i >= 0; i--) {
       const d = new Date();
       d.setMonth(d.getMonth() - i);
-      const key = formatInTimeZone(d, TZ, "yyyy-MM");
-      trendMap.set(key, 0);
+      trendMap.set(formatInTimeZone(d, TZ, "yyyy-MM"), 0);
     }
     for (const m of ins) {
       try {
@@ -127,16 +135,18 @@ export async function getPanelDashboardStats() {
           );
         }
       } catch {
-        /* skip bad dates */
+        /* skip */
       }
     }
-    const { tr } = await import("date-fns/locale");
-    const trendTr = [...trendMap.entries()].map(([ym, amount]) => ({
-      label: formatInTimeZone(new Date(`${ym}-15T12:00:00+03:00`), TZ, "MMM", {
-        locale: tr,
-      }),
-      amount,
-    }));
+
+    const monthLabels = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+    const trendTr = [...trendMap.entries()].map(([ym, amount]) => {
+      const monthIdx = Number(ym.slice(5, 7)) - 1;
+      return {
+        label: monthLabels[monthIdx] ?? ym,
+        amount,
+      };
+    });
 
     return {
       openInCount,
@@ -155,13 +165,6 @@ export async function getPanelDashboardStats() {
 export async function getSupplierProductCounts(): Promise<
   Array<{ id: string; name: string; count: number; is_active: boolean }>
 > {
-  try {
-    const cached = await getCachedSupplierProductCounts();
-    if (cached.length > 0) return cached;
-  } catch {
-    /* canlı yedek */
-  }
-
   if (!isSupabaseConfigured()) return [];
   try {
     const { createClient } = await import("@/lib/supabase/server");
