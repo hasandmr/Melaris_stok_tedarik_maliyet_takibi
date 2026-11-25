@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { canAccessPanel, getCurrentProfile, isAdmin } from "@/lib/auth";
+import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/env";
 import {
   encodeAdjustmentSign,
@@ -256,9 +256,10 @@ export async function createStockMovementAction(
   formData: FormData,
 ): Promise<ActionState> {
   const profile = await getCurrentProfile();
-  if (!profile || !canAccessPanel(profile) || !isSupabaseConfigured()) {
-    return { error: "Bu işlem için yetkiniz yok." };
+  if (!isAdmin(profile) || !profile || !isSupabaseConfigured()) {
+    return { error: "Stok hareketi yalnızca yönetici tarafından yapılır." };
   }
+  const adminProfile = profile;
 
   const parsed = createSchema.safeParse({
     product_id: formData.get("product_id"),
@@ -274,9 +275,6 @@ export async function createStockMovementAction(
   }
 
   const type = parsed.data.movement_type as StockMovementType;
-  if (!isAdmin(profile) && !["in", "out", "return_in"].includes(type)) {
-    return { error: "Bu hareket türü için yetkiniz yok." };
-  }
 
   const movedAt = parsed.data.moved_at
     ? new Date(parsed.data.moved_at).toISOString()
@@ -317,7 +315,7 @@ export async function createStockMovementAction(
 
     // Yalnızca RPC henüz kurulmadıysa service-role yedek
     await applyViaAdmin({
-      userId: profile.id,
+      userId: adminProfile.id,
       productId: parsed.data.product_id,
       movementType: type,
       quantity: parsed.data.quantity,

@@ -1,8 +1,13 @@
+import { redirect } from "next/navigation";
+import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { BulkOrderForm } from "@/components/catalog/bulk-order-form";
 import { listProducts } from "@/lib/products";
 import { LinkButton } from "@/components/ui/link-button";
 
 export default async function TopluSiparisPage() {
+  const profile = await getCurrentProfile();
+  if (!isAdmin(profile)) redirect("/dashboard");
+
   const products = await listProducts({ activeOnly: true });
 
   return (

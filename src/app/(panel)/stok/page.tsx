@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { listProducts } from "@/lib/products";
 import { listAllSuppliers } from "@/lib/suppliers";
@@ -10,8 +11,10 @@ export default async function StokPage({
 }: {
   searchParams: Promise<{ q?: string; supplier?: string; type?: string }>;
 }) {
-  const params = await searchParams;
   const profile = await getCurrentProfile();
+  if (!isAdmin(profile)) redirect("/dashboard");
+
+  const params = await searchParams;
   const q = params.q ?? "";
   const supplierId = params.supplier ?? "";
   const type = params.type ?? "";
@@ -32,11 +35,7 @@ export default async function StokPage({
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Stok hareketleri</h1>
         <p className="text-sm text-muted-foreground">
-          Negatif stok engelli · silme yerine ters kayıt
-          {!isAdmin(profile)
-            ? " · yetkiniz: giriş / çıkış / iade"
-            : " · yönetici: tüm türler + ters kayıt"}
-          .
+          Negatif stok engelli · silme yerine ters kayıt · yalnızca yönetici
         </p>
       </div>
       <Suspense fallback={<p className="text-sm text-muted-foreground">Yükleniyor…</p>}>
@@ -44,7 +43,7 @@ export default async function StokPage({
           products={products}
           suppliers={suppliers}
           movements={movements}
-          isAdminUser={isAdmin(profile)}
+          isAdminUser
           initialQuery={q}
           initialSupplierId={supplierId}
           initialType={type}

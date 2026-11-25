@@ -1,9 +1,13 @@
+import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { listActivePurchaseMovements } from "@/lib/stock-queries";
 import { LinkButton } from "@/components/ui/link-button";
 import { OrdersByDay } from "@/components/orders/orders-by-day";
 
 export default async function SiparislerimPage() {
-  const movements = await listActivePurchaseMovements(200);
+  const [profile, movements] = await Promise.all([
+    getCurrentProfile(),
+    listActivePurchaseMovements(200),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -14,7 +18,9 @@ export default async function SiparislerimPage() {
             Günlük depo girişleri · güne tıklayınca kalem detayı
           </p>
         </div>
-        <LinkButton href="/siparislerim/duzenle">Kayıt Düzelt</LinkButton>
+        {isAdmin(profile) && (
+          <LinkButton href="/siparislerim/duzenle">Kayıt Düzelt</LinkButton>
+        )}
       </div>
 
       <OrdersByDay movements={movements} />

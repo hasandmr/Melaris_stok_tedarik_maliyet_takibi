@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { listProducts } from "@/lib/products";
 import { listAllSuppliers } from "@/lib/suppliers";
@@ -14,10 +14,12 @@ export default async function KatalogSupplierPage({
   params: Promise<{ supplierId: string }>;
   searchParams: Promise<{ q?: string }>;
 }) {
+  const profile = await getCurrentProfile();
+  if (!isAdmin(profile)) redirect("/dashboard");
+
   const { supplierId } = await params;
   const sp = await searchParams;
   const q = sp.q ?? "";
-  const profile = await getCurrentProfile();
   const [products, suppliers] = await Promise.all([
     listProducts({ supplierId, q: q || undefined }),
     listAllSuppliers(),

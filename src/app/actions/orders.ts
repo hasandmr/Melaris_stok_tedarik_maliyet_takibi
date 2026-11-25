@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { canAccessPanel, getCurrentProfile } from "@/lib/auth";
+import { canAccessPanel, getCurrentProfile, isAdmin } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/env";
 
 export type OrderActionState = { error?: string; success?: string };
@@ -266,9 +266,10 @@ export async function saveOrderCorrectionsAction(input: {
   }>;
 }): Promise<OrderActionState> {
   const profile = await getCurrentProfile();
-  if (!profile || !canAccessPanel(profile) || !isSupabaseConfigured()) {
-    return { error: "Bu işlem için yetkiniz yok." };
+  if (!isAdmin(profile) || !profile || !isSupabaseConfigured()) {
+    return { error: "Kayıt düzeltme yalnızca yönetici tarafından yapılır." };
   }
+  const adminProfile = profile;
 
   const parsed = correctionsSchema.safeParse(input);
   if (!parsed.success) {
@@ -490,7 +491,7 @@ export async function saveOrderCorrectionsAction(input: {
       quantity: a.quantity,
       unitPrice,
       note,
-      userId: profile.id,
+      userId: adminProfile.id,
       movedAt,
     });
     if (written.error) {

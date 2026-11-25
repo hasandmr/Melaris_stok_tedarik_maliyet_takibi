@@ -24,22 +24,22 @@ import { logoutAction } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/cart";
 
-const mainNav = [
+/** Kullanıcı görünümü: sipariş / özet / rapor */
+const userNav = [
   { href: "/dashboard", label: "Panel", icon: LayoutDashboard },
   { href: "/siparislerim", label: "Siparişlerim", icon: ShoppingBag },
   { href: "/satin-alma", label: "Satın Alma", icon: Truck },
-  { href: "/katalog", label: "Ürün Kataloğu", icon: Package },
-  { href: "/toplu-siparis", label: "Toplu Sipariş Ekle", icon: PackagePlus },
   { href: "/hesap-ozeti", label: "Hesap Özeti", icon: Wallet },
   { href: "/stok-indirme", label: "Stok İndirme", icon: Download },
-];
-
-const opsNav = [
-  { href: "/stok", label: "Stok hareketleri", icon: Warehouse },
   { href: "/raporlar", label: "Raporlar", icon: ClipboardList },
 ];
 
+/** Yönetici: ekleme / silme / güncelleme / düzeltme */
 const adminNav = [
+  { href: "/katalog", label: "Ürün Kataloğu", icon: Package },
+  { href: "/toplu-siparis", label: "Toplu Sipariş Ekle", icon: PackagePlus },
+  { href: "/siparislerim/duzenle", label: "Kayıt Düzelt", icon: ShoppingBag },
+  { href: "/stok", label: "Stok hareketleri", icon: Warehouse },
   { href: "/ice-aktar", label: "Excel içe aktar", icon: FileUp },
   { href: "/kullanicilar", label: "Kullanıcılar", icon: Users },
   { href: "/denetim", label: "Denetim", icon: ScrollText },
@@ -75,8 +75,11 @@ function NavLink({
 export function AppSidebar({ profile }: { profile: Profile }) {
   const pathname = usePathname();
   const { count, openCart } = useCart();
-  const isActive = (href: string) =>
-    pathname === href || pathname.startsWith(`${href}/`);
+  const isAdminUser = profile.role === "admin";
+  const isActive = (href: string) => {
+    if (href === "/siparislerim") return pathname === "/siparislerim";
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
 
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground">
@@ -90,31 +93,19 @@ export function AppSidebar({ profile }: { profile: Profile }) {
           priority
         />
         <p className="text-[10px] font-medium tracking-wide text-sidebar-foreground/60 uppercase">
-          Halı tedarik paneli
+          {isAdminUser ? "Yönetici paneli" : "Kullanıcı paneli"}
         </p>
       </div>
 
       <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-        {mainNav.map((item) => (
+        {userNav.map((item) => (
           <NavLink
             key={item.href}
             {...item}
             active={isActive(item.href)}
           />
         ))}
-        <div className="my-3 border-t border-sidebar-border pt-3">
-          <p className="mb-1 px-3 text-[10px] font-medium tracking-wide text-sidebar-foreground/50 uppercase">
-            Operasyon
-          </p>
-          {opsNav.map((item) => (
-            <NavLink
-              key={item.href}
-              {...item}
-              active={isActive(item.href)}
-            />
-          ))}
-        </div>
-        {profile.role === "admin" && (
+        {isAdminUser && (
           <div className="my-3 border-t border-sidebar-border pt-3">
             <p className="mb-1 px-3 text-[10px] font-medium tracking-wide text-sidebar-foreground/50 uppercase">
               Yönetim
@@ -123,7 +114,11 @@ export function AppSidebar({ profile }: { profile: Profile }) {
               <NavLink
                 key={item.href}
                 {...item}
-                active={isActive(item.href)}
+                active={
+                  item.href === "/siparislerim/duzenle"
+                    ? pathname === "/siparislerim/duzenle"
+                    : isActive(item.href)
+                }
               />
             ))}
           </div>
