@@ -12,27 +12,23 @@ export default async function IadeTakipPage({
   searchParams: Promise<{ ay?: string }>;
 }) {
   const sp = await searchParams;
+  const monthsResult = await listReturnMonths();
   const current = istanbulMonthKey();
-  const requested =
-    sp.ay && /^\d{4}-\d{2}$/.test(sp.ay) ? sp.ay : current;
-
-  // Ay listesi + seçili ay verisi paralel
-  const [monthsResult, initialTracking] = await Promise.all([
-    listReturnMonths(),
-    listReturnTracking({ monthKey: requested, limit: 2000 }),
-  ]);
-
-  const dataMonths = monthsResult.months;
+  const dataMonths = monthsResult.months; // yeniden eskiye
   const newestWithData = dataMonths[0] ?? current;
   const oldestWithData = dataMonths.at(-1) ?? current;
+  // Bugün + 1 ay ve verisi olan ileri aylar gezilebilsin
   const horizon = shiftMonthKey(current, 1);
   const maxMonth = [newestWithData, current, horizon].sort((a, b) =>
     b.localeCompare(a),
   )[0]!;
 
+  const requested =
+    sp.ay && /^\d{4}-\d{2}$/.test(sp.ay) ? sp.ay : current;
   let monthKey = requested;
   if (monthKey > maxMonth) monthKey = maxMonth;
   if (monthKey < oldestWithData && monthKey !== current) {
+    // çok eski boş ay istenirse en eski veri ayına çek
     if (!dataMonths.includes(monthKey)) monthKey = oldestWithData;
   }
 
@@ -55,12 +51,9 @@ export default async function IadeTakipPage({
     months.sort((a, b) => b.localeCompare(a));
   }
 
-  const tracking =
-    monthsResult.tableMissing
-      ? { rows: [], tableMissing: true as const, error: undefined }
-      : monthKey === requested
-        ? initialTracking
-        : await listReturnTracking({ monthKey, limit: 2000 });
+  const { rows, tableMissing, error } = monthsResult.tableMissing
+    ? { rows: [], tableMissing: true as const, error: undefined }
+    : await listReturnTracking({ monthKey, limit: 2000 });
 
   return (
     <div className="space-y-6">
@@ -71,12 +64,12 @@ export default async function IadeTakipPage({
         </p>
       </div>
       <ReturnTrackingView
-        rows={tracking.rows}
+        rows={rows}
         months={months}
         monthKey={monthKey}
         maxMonth={maxMonth}
-        tableMissing={tracking.tableMissing || monthsResult.tableMissing}
-        loadError={tracking.error ?? monthsResult.error}
+        tableMissing={tableMissing || monthsResult.tableMissing}
+        loadError={error ?? monthsResult.error}
       />
     </div>
   );

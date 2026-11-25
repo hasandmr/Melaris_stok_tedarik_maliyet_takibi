@@ -6,7 +6,7 @@ import { StockTrackingView } from "@/components/stock-tracking/stock-tracking-vi
 export default async function StokTakibiPage() {
   const [profile, stock, suppliers] = await Promise.all([
     getCurrentProfile(),
-    listStockTracking(),
+    listStockTracking(10000),
     listSuppliers({ includeInactive: false }),
   ]);
 

@@ -1,9 +1,7 @@
-import { cache } from "react";
 import { isSupabaseConfigured } from "@/lib/env";
 import type { Profile } from "@/types/database";
 
-/** Aynı istek içinde layout+sayfa tekrarını önler. */
-export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
+export async function getCurrentProfile(): Promise<Profile | null> {
   if (!isSupabaseConfigured()) return null;
 
   try {
@@ -11,9 +9,8 @@ export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
     const supabase = await createClient();
     const {
       data: { user },
-      error: userError,
     } = await supabase.auth.getUser();
-    if (userError || !user) return null;
+    if (!user) return null;
 
     const { data, error } = await supabase
       .from("profiles")
@@ -28,7 +25,7 @@ export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
   } catch {
     return null;
   }
-});
+}
 
 export function canAccessPanel(profile: Profile | null): boolean {
   return Boolean(

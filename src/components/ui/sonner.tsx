@@ -9,7 +9,7 @@ import {
   Loader2Icon,
 } from "lucide-react";
 
-/** ThemeProvider yok — sabit light tema (next-themes bağımlılığı kaldırıldı). */
+/** ThemeProvider yok; sabit light tema. */
 const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner

@@ -31,29 +31,29 @@ export async function loginAction(
   _prev: AuthState,
   formData: FormData,
 ): Promise<AuthState> {
-  const parsed = loginSchema.safeParse({
-    email: formData.get("email"),
-    password: formData.get("password"),
-  });
-  if (!parsed.success) {
-    return { error: firstZodMessage(parsed.error) };
-  }
-
-  if (!isSupabaseConfigured()) {
-    return {
-      error:
-        "Kimlik doğrulama yapılandırması eksik. Yöneticinizle iletişime geçin.",
-    };
-  }
-
-  const email = parsed.data.email.trim().toLowerCase();
-  if (!allowRateLimit(`login:${email}`, 8, 15 * 60_000)) {
-    return {
-      error: "Çok fazla deneme. 15 dakika sonra tekrar deneyin.",
-    };
-  }
-
   try {
+    const parsed = loginSchema.safeParse({
+      email: formData.get("email"),
+      password: formData.get("password"),
+    });
+    if (!parsed.success) {
+      return { error: firstZodMessage(parsed.error) };
+    }
+
+    if (!isSupabaseConfigured()) {
+      return {
+        error:
+          "Kimlik doğrulama yapılandırması eksik. Yöneticinizle iletişime geçin.",
+      };
+    }
+
+    const email = parsed.data.email.trim().toLowerCase();
+    if (!allowRateLimit(`login:${email}`, 8, 15 * 60_000)) {
+      return {
+        error: "Çok fazla deneme. 15 dakika sonra tekrar deneyin.",
+      };
+    }
+
     const { createClient } = await import("@/lib/supabase/server");
     const supabase = await createClient();
     const { error } = await supabase.auth.signInWithPassword({
@@ -63,12 +63,10 @@ export async function loginAction(
     if (error) {
       return { error: "E-posta veya şifre hatalı." };
     }
+    return { success: "Giriş başarılı.", redirectTo: "/dashboard" };
   } catch {
     return { error: "Giriş sırasında bir hata oluştu. Tekrar deneyin." };
   }
-
-  // redirect try/catch dışında — NEXT_REDIRECT yutulmasın
-  redirect("/dashboard");
 }
 
 /**
@@ -138,6 +136,7 @@ export async function registerAction(
       };
     }
 
+    // Oturum açıldıysa (e-posta onayı kapalıysa) onay beklemeye yönlendir
     if (data.session) {
       return {
         success: "Başvurunuz alındı. Yönetici onayı bekleniyor.",
