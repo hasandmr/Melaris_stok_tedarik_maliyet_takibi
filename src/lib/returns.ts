@@ -30,7 +30,9 @@ export async function listReturnTracking(options?: {
   const supabase = await createClient();
   let query = supabase
     .from("return_tracking")
-    .select("*")
+    .select(
+      "id, received_on, carrier, customer_name, product_name, sizes, quantity, desi, approved, completed, note, created_by, created_at, updated_at",
+    )
     .order("received_on", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(options?.limit ?? 2000);

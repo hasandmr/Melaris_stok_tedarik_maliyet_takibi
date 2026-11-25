@@ -1,5 +1,6 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { isSupabaseConfigured } from "@/lib/env";
+import { getCachedStockCost, getCachedSupplierProductCounts } from "@/lib/data-cache";
 import { istanbulDayBounds, istanbulTodayIsoDate } from "@/lib/reports";
 
 const TZ = "Europe/Istanbul";
@@ -35,28 +36,19 @@ export async function getPanelDashboardStats() {
   const monthStart = `${today.slice(0, 7)}-01`;
   const { startIso: monthStartIso } = istanbulDayBounds(monthStart);
 
-  const [{ data: products }, { data: movements }] = await Promise.all([
-    supabase
-      .from("products")
-      .select("stock_qty, purchase_price")
-      .eq("is_active", true),
+  const [stockCost, { data: movements }] = await Promise.all([
+    getCachedStockCost(),
     supabase
       .from("stock_movements")
       .select(
         "id, product_name_snapshot, moved_at, total_amount, quantity, movement_type, supplier_id, suppliers(id, name)",
       )
+      .eq("movement_type", "in")
       .order("moved_at", { ascending: false })
-      .limit(800),
+      .limit(400),
   ]);
 
-  let stockCost = 0;
-  for (const p of products ?? []) {
-    stockCost +=
-      (Number(p.stock_qty) || 0) * (Number(p.purchase_price) || 0);
-  }
-
-  const all = movements ?? [];
-  const ins = all.filter((m) => m.movement_type === "in");
+  const ins = movements ?? [];
   const monthIns = ins.filter(
     (m) => new Date(m.moved_at).toISOString() >= monthStartIso,
   );
@@ -132,29 +124,5 @@ export async function getPanelDashboardStats() {
 export async function getSupplierProductCounts(): Promise<
   Array<{ id: string; name: string; count: number; is_active: boolean }>
 > {
-  if (!isSupabaseConfigured()) return [];
-  const { createClient } = await import("@/lib/supabase/server");
-  const supabase = await createClient();
-  const { data: suppliers } = await supabase
-    .from("suppliers")
-    .select("id, name, is_active")
-    .order("name");
-
-  // Supabase select varsayılanı ~1000 satır; sayım için exact count kullan
-  const rows = await Promise.all(
-    (suppliers ?? []).map(async (s) => {
-      const { count } = await supabase
-        .from("products")
-        .select("id", { count: "exact", head: true })
-        .eq("supplier_id", s.id)
-        .eq("is_active", true);
-      return {
-        id: s.id as string,
-        name: s.name as string,
-        is_active: Boolean(s.is_active),
-        count: count ?? 0,
-      };
-    }),
-  );
-  return rows;
+  return getCachedSupplierProductCounts();
 }

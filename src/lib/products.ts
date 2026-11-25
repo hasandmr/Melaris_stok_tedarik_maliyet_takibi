@@ -1,4 +1,8 @@
 import { isSupabaseConfigured } from "@/lib/env";
+import {
+  getCachedActiveProducts,
+  getCachedProductsBySupplier,
+} from "@/lib/data-cache";
 import type { Product } from "@/types/database";
 
 export type ProductWithSupplier = Product & {
@@ -12,26 +16,35 @@ export async function listProducts(options?: {
 }): Promise<ProductWithSupplier[]> {
   if (!isSupabaseConfigured()) return [];
 
+  if (options?.activeOnly) {
+    const rows = options.supplierId
+      ? await getCachedProductsBySupplier(options.supplierId)
+      : await getCachedActiveProducts();
+    return rows as unknown as ProductWithSupplier[];
+  }
+
+  // Pasifler dahil (katalog yönetim); sayfalı canlı çekim
   const { createClient } = await import("@/lib/supabase/server");
   const supabase = await createClient();
-  let query = supabase
-    .from("products")
-    .select("*, suppliers(id, name)")
-    .order("name")
-    .limit(5000);
-
-  if (options?.activeOnly) {
-    query = query.eq("is_active", true);
+  const pageSize = 1000;
+  const rows: ProductWithSupplier[] = [];
+  for (let from = 0; from < 10000; from += pageSize) {
+    let query = supabase
+      .from("products")
+      .select(
+        "id, name, supplier_id, purchase_price, unit_price_per_m2, area_m2, quality_name, size_label, stock_qty, is_active, created_by, created_at, updated_at, suppliers(id, name)",
+      )
+      .order("name")
+      .range(from, from + pageSize - 1);
+    if (options?.supplierId) {
+      query = query.eq("supplier_id", options.supplierId);
+    }
+    const { data, error } = await query;
+    if (error || !data?.length) break;
+    rows.push(...(data as unknown as ProductWithSupplier[]));
+    if (data.length < pageSize) break;
   }
-  if (options?.supplierId) {
-    query = query.eq("supplier_id", options.supplierId);
-  }
-  // Metin araması istemci tarafında esnek (normalize) yapılır;
-  // sunucuda kaba ilike ile kısıtlamıyoruz ki tire/nokta farkları kaçmasın.
-
-  const { data, error } = await query;
-  if (error || !data) return [];
-  return data as ProductWithSupplier[];
+  return rows;
 }
 
 export async function getProductCount(): Promise<number> {

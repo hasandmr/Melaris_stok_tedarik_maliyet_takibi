@@ -1,4 +1,5 @@
 import { isSupabaseConfigured } from "@/lib/env";
+import { getCachedSuppliers } from "@/lib/data-cache";
 import type { Supplier } from "@/types/database";
 import { SEED_SUPPLIERS } from "@/types/database";
 
@@ -10,16 +11,8 @@ export async function listSuppliers(options?: {
   includeInactive?: boolean;
 }): Promise<Supplier[]> {
   if (!isSupabaseConfigured()) return [];
-
-  const { createClient } = await import("@/lib/supabase/server");
-  const supabase = await createClient();
-  let query = supabase.from("suppliers").select("*").order("name");
-  if (!options?.includeInactive) {
-    query = query.eq("is_active", true);
-  }
-  const { data, error } = await query;
-  if (error || !data) return [];
-  return data as Supplier[];
+  const rows = await getCachedSuppliers(Boolean(options?.includeInactive));
+  return rows as Supplier[];
 }
 
 export async function listAllSuppliers(): Promise<Supplier[]> {

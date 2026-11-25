@@ -45,18 +45,21 @@ export async function middleware(request: NextRequest) {
     },
   });
 
+  // Çerezden oturum — getUser() ağ çağrısı yapar; panel rotalarında profil
+  // kontrolü layout’ta (React cache ile) yapılır, middleware’de tekrarlanmaz.
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
+  const user = session?.user ?? null;
 
   if (!user && !isPublic) {
     return NextResponse.redirect(new URL("/giris", request.url));
   }
 
-  if (user) {
+  if (user && isPublic) {
     const { data: profile } = await supabase
       .from("profiles")
-      .select("status, is_active, role")
+      .select("status, is_active")
       .eq("id", user.id)
       .maybeSingle();
 
