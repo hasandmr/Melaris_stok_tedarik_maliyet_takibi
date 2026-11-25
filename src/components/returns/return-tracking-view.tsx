@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
 import { tr } from "date-fns/locale";
-import { Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { ReturnTracking } from "@/types/database";
 import {
@@ -60,13 +60,17 @@ function todayIso(): string {
   return formatInTimeZone(new Date(), TZ, "yyyy-MM-dd");
 }
 
-function formatDayLabel(isoDate: string): string {
+function dayHeading(dayKey: string): string {
   return formatInTimeZone(
-    new Date(`${isoDate}T12:00:00+03:00`),
+    new Date(`${dayKey}T12:00:00+03:00`),
     TZ,
-    "d MMMM",
+    "dd.MM.yyyy EEEE",
     { locale: tr },
   );
+}
+
+function dayKeyOf(receivedOn: string): string {
+  return receivedOn.slice(0, 10);
 }
 
 function rowTone(approved: boolean, completed: boolean) {
@@ -118,6 +122,40 @@ export function ReturnTrackingView({
         .includes(q),
     );
   }, [rows, filter]);
+
+  const dayGroups = useMemo(() => {
+    const map = new Map<string, ReturnTracking[]>();
+    for (const r of filtered) {
+      const key = dayKeyOf(r.received_on);
+      const list = map.get(key) ?? [];
+      list.push(r);
+      map.set(key, list);
+    }
+    return [...map.keys()]
+      .sort((a, b) => b.localeCompare(a))
+      .map((dayKey) => {
+        const dayRows = map.get(dayKey)!;
+        const totalQty = dayRows.reduce(
+          (s, r) => s + (Number(r.quantity) || 0),
+          0,
+        );
+        const pendingCount = dayRows.filter(
+          (r) => !r.approved && !r.completed,
+        ).length;
+        const approvedOnly = dayRows.filter(
+          (r) => r.approved && !r.completed,
+        ).length;
+        const done = dayRows.filter((r) => r.completed).length;
+        return {
+          dayKey,
+          rows: dayRows,
+          totalQty,
+          pendingCount,
+          approvedOnly,
+          done,
+        };
+      });
+  }, [filtered]);
 
   function refresh() {
     router.refresh();
@@ -381,219 +419,237 @@ export function ReturnTrackingView({
           onChange={(e) => setFilter(e.target.value)}
         />
         <p className="text-xs text-muted-foreground">
-          Sarı = iade onay · Yeşil = tamamlandı · {filtered.length} kayıt
+          Sarı = iade onay · Yeşil = tamamlandı · {filtered.length} kayıt ·{" "}
+          {dayGroups.length} gün
         </p>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
-        <table className="w-full min-w-[960px] text-sm">
-          <thead>
-            <tr className="bg-cyan-500 text-left text-white">
-              <th className="p-2.5 font-semibold">Tarih</th>
-              <th className="p-2.5 font-semibold">Kargo firm.</th>
-              <th className="p-2.5 font-semibold">Kimden</th>
-              <th className="p-2.5 font-semibold">Ürün</th>
-              <th className="p-2.5 font-semibold">Ebat</th>
-              <th className="p-2.5 text-right font-semibold">Adet</th>
-              <th className="p-2.5 text-right font-semibold">Desi</th>
-              <th className="p-2.5 text-center font-semibold">İade onay</th>
-              <th className="p-2.5 text-center font-semibold">Tamamlandı</th>
-              <th className="p-2.5 font-semibold">Açıklama</th>
-              <th className="p-2.5 font-semibold" />
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={11}
-                  className="p-10 text-center text-muted-foreground"
-                >
-                  Henüz iade kaydı yok. Yukarıdan ekleyin.
-                </td>
-              </tr>
-            ) : (
-              filtered.map((row) => (
-                <tr
-                  key={row.id}
-                  className={cn(
-                    "border-b border-black/5 last:border-0",
-                    rowTone(row.approved, row.completed),
-                  )}
-                >
-                  <td className="p-1.5 align-top">
-                    <Input
-                      type="date"
-                      className="h-8 min-w-[9.5rem] bg-transparent"
-                      defaultValue={row.received_on}
-                      onBlur={(e) => {
-                        if (e.target.value && e.target.value !== row.received_on) {
-                          void patchField(row, {
-                            received_on: e.target.value,
-                          });
-                        }
-                      }}
-                    />
-                    <p className="mt-0.5 px-1 text-[10px] text-muted-foreground capitalize">
-                      {formatDayLabel(row.received_on)}
-                    </p>
-                  </td>
-                  <td className="p-1.5 align-top">
-                    <select
-                      className="h-8 w-full min-w-[7rem] rounded-lg border border-input bg-transparent px-2 text-sm"
-                      defaultValue={row.carrier}
-                      onChange={(e) => {
-                        void patchField(row, { carrier: e.target.value });
-                      }}
-                    >
-                      {RETURN_CARRIERS.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
+      {dayGroups.length === 0 ? (
+        <div className="rounded-2xl border border-border bg-card px-6 py-12 text-center text-sm text-muted-foreground shadow-sm">
+          Henüz iade kaydı yok. Yukarıdan ekleyin.
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {dayGroups.map((g, index) => (
+            <details
+              key={g.dayKey}
+              className="group overflow-hidden rounded-2xl border border-border bg-card shadow-sm open:shadow-md"
+              open={index === 0}
+            >
+              <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40 [&::-webkit-details-marker]:hidden">
+                <ChevronDown
+                  className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                  aria-hidden
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium capitalize">
+                    {dayHeading(g.dayKey)}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {g.rows.length} iade · {formatNumberTR(g.totalQty, 3)} adet
+                    {g.pendingCount > 0 && ` · ${g.pendingCount} bekleyen`}
+                    {g.approvedOnly > 0 && ` · ${g.approvedOnly} onaylı`}
+                    {g.done > 0 && ` · ${g.done} tamam`}
+                  </p>
+                </div>
+              </summary>
+
+              <div className="border-t border-border">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[900px] text-sm">
+                    <thead>
+                      <tr className="bg-cyan-500 text-left text-white">
+                        <th className="p-2.5 font-semibold">Kargo firm.</th>
+                        <th className="p-2.5 font-semibold">Kimden</th>
+                        <th className="p-2.5 font-semibold">Ürün</th>
+                        <th className="p-2.5 font-semibold">Ebat</th>
+                        <th className="p-2.5 text-right font-semibold">Adet</th>
+                        <th className="p-2.5 text-right font-semibold">Desi</th>
+                        <th className="p-2.5 text-center font-semibold">
+                          İade onay
+                        </th>
+                        <th className="p-2.5 text-center font-semibold">
+                          Tamamlandı
+                        </th>
+                        <th className="p-2.5 font-semibold">Açıklama</th>
+                        <th className="p-2.5 font-semibold" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {g.rows.map((row) => (
+                        <tr
+                          key={row.id}
+                          className={cn(
+                            "border-b border-black/5 last:border-0",
+                            rowTone(row.approved, row.completed),
+                          )}
+                        >
+                          <td className="p-1.5 align-top">
+                            <select
+                              className="h-8 w-full min-w-[7rem] rounded-lg border border-input bg-transparent px-2 text-sm"
+                              defaultValue={row.carrier}
+                              onChange={(e) => {
+                                void patchField(row, {
+                                  carrier: e.target.value,
+                                });
+                              }}
+                            >
+                              {RETURN_CARRIERS.map((c) => (
+                                <option key={c} value={c}>
+                                  {c}
+                                </option>
+                              ))}
+                              {!RETURN_CARRIERS.includes(
+                                row.carrier as ReturnCarrier,
+                              ) && (
+                                <option value={row.carrier}>
+                                  {row.carrier}
+                                </option>
+                              )}
+                            </select>
+                          </td>
+                          <td className="p-1.5 align-top">
+                            <Input
+                              className="min-w-[8rem] bg-transparent"
+                              defaultValue={row.customer_name}
+                              onBlur={(e) => {
+                                const v = e.target.value.trim();
+                                if (v && v !== row.customer_name) {
+                                  void patchField(row, { customer_name: v });
+                                }
+                              }}
+                            />
+                          </td>
+                          <td className="p-1.5 align-top">
+                            <Input
+                              className="min-w-[7rem] bg-transparent"
+                              defaultValue={row.product_name ?? ""}
+                              placeholder="—"
+                              onBlur={(e) => {
+                                const v = e.target.value.trim() || null;
+                                if (v !== (row.product_name ?? null)) {
+                                  void patchField(row, { product_name: v });
+                                }
+                              }}
+                            />
+                          </td>
+                          <td className="p-1.5 align-top">
+                            <Textarea
+                              rows={2}
+                              className="min-w-[7rem] resize-y bg-transparent text-sm"
+                              defaultValue={row.sizes ?? ""}
+                              placeholder="—"
+                              onBlur={(e) => {
+                                const v = e.target.value.trim() || null;
+                                if (v !== (row.sizes ?? null)) {
+                                  void patchField(row, { sizes: v });
+                                }
+                              }}
+                            />
+                          </td>
+                          <td className="p-1.5 align-top">
+                            <Input
+                              type="number"
+                              min="0.001"
+                              step="any"
+                              className="w-20 bg-transparent text-right tabular-nums"
+                              defaultValue={Number(row.quantity)}
+                              onBlur={(e) => {
+                                const n = Number(e.target.value);
+                                if (
+                                  Number.isFinite(n) &&
+                                  n > 0 &&
+                                  n !== Number(row.quantity)
+                                ) {
+                                  void patchField(row, { quantity: n });
+                                }
+                              }}
+                            />
+                          </td>
+                          <td className="p-1.5 align-top">
+                            <Input
+                              type="number"
+                              min="0"
+                              step="any"
+                              className="w-20 bg-transparent text-right tabular-nums"
+                              defaultValue={row.desi ?? ""}
+                              placeholder="—"
+                              onBlur={(e) => {
+                                const raw = e.target.value.trim();
+                                const n = raw === "" ? null : Number(raw);
+                                const prev =
+                                  row.desi == null ? null : Number(row.desi);
+                                if (n !== prev) {
+                                  void patchField(row, { desi: n });
+                                }
+                              }}
+                            />
+                          </td>
+                          <td className="p-2 text-center align-middle">
+                            <input
+                              type="checkbox"
+                              className="size-4 accent-[var(--melaris-brand)]"
+                              checked={row.approved}
+                              disabled={pending}
+                              onChange={(e) => {
+                                const approved = e.target.checked;
+                                void toggle(row.id, {
+                                  approved,
+                                  completed: approved ? row.completed : false,
+                                });
+                              }}
+                              aria-label="İade onay"
+                            />
+                          </td>
+                          <td className="p-2 text-center align-middle">
+                            <input
+                              type="checkbox"
+                              className="size-4 accent-emerald-600"
+                              checked={row.completed}
+                              disabled={pending || !row.approved}
+                              onChange={(e) => {
+                                void toggle(row.id, {
+                                  completed: e.target.checked,
+                                });
+                              }}
+                              aria-label="Tamamlandı"
+                            />
+                          </td>
+                          <td className="p-1.5 align-top">
+                            <Input
+                              className="min-w-[8rem] bg-transparent"
+                              defaultValue={row.note ?? ""}
+                              placeholder="—"
+                              onBlur={(e) => {
+                                const v = e.target.value.trim() || null;
+                                if (v !== (row.note ?? null)) {
+                                  void patchField(row, { note: v });
+                                }
+                              }}
+                            />
+                          </td>
+                          <td className="p-1.5 align-top">
+                            <Button
+                              type="button"
+                              size="icon-sm"
+                              variant="ghost"
+                              disabled={pending}
+                              onClick={() => remove(row.id)}
+                              aria-label="Sil"
+                            >
+                              <Trash2 className="size-3.5 text-destructive" />
+                            </Button>
+                          </td>
+                        </tr>
                       ))}
-                      {!RETURN_CARRIERS.includes(
-                        row.carrier as ReturnCarrier,
-                      ) && (
-                        <option value={row.carrier}>{row.carrier}</option>
-                      )}
-                    </select>
-                  </td>
-                  <td className="p-1.5 align-top">
-                    <Input
-                      className="min-w-[8rem] bg-transparent"
-                      defaultValue={row.customer_name}
-                      onBlur={(e) => {
-                        const v = e.target.value.trim();
-                        if (v && v !== row.customer_name) {
-                          void patchField(row, { customer_name: v });
-                        }
-                      }}
-                    />
-                  </td>
-                  <td className="p-1.5 align-top">
-                    <Input
-                      className="min-w-[7rem] bg-transparent"
-                      defaultValue={row.product_name ?? ""}
-                      placeholder="—"
-                      onBlur={(e) => {
-                        const v = e.target.value.trim() || null;
-                        if (v !== (row.product_name ?? null)) {
-                          void patchField(row, { product_name: v });
-                        }
-                      }}
-                    />
-                  </td>
-                  <td className="p-1.5 align-top">
-                    <Textarea
-                      rows={2}
-                      className="min-w-[7rem] resize-y bg-transparent text-sm"
-                      defaultValue={row.sizes ?? ""}
-                      placeholder="—"
-                      onBlur={(e) => {
-                        const v = e.target.value.trim() || null;
-                        if (v !== (row.sizes ?? null)) {
-                          void patchField(row, { sizes: v });
-                        }
-                      }}
-                    />
-                  </td>
-                  <td className="p-1.5 align-top">
-                    <Input
-                      type="number"
-                      min="0.001"
-                      step="any"
-                      className="w-20 bg-transparent text-right tabular-nums"
-                      defaultValue={Number(row.quantity)}
-                      onBlur={(e) => {
-                        const n = Number(e.target.value);
-                        if (Number.isFinite(n) && n > 0 && n !== Number(row.quantity)) {
-                          void patchField(row, { quantity: n });
-                        }
-                      }}
-                    />
-                  </td>
-                  <td className="p-1.5 align-top">
-                    <Input
-                      type="number"
-                      min="0"
-                      step="any"
-                      className="w-20 bg-transparent text-right tabular-nums"
-                      defaultValue={row.desi ?? ""}
-                      placeholder="—"
-                      onBlur={(e) => {
-                        const raw = e.target.value.trim();
-                        const n = raw === "" ? null : Number(raw);
-                        const prev = row.desi == null ? null : Number(row.desi);
-                        if (n !== prev) {
-                          void patchField(row, { desi: n });
-                        }
-                      }}
-                    />
-                  </td>
-                  <td className="p-2 text-center align-middle">
-                    <input
-                      type="checkbox"
-                      className="size-4 accent-[var(--melaris-brand)]"
-                      checked={row.approved}
-                      disabled={pending}
-                      onChange={(e) => {
-                        const approved = e.target.checked;
-                        void toggle(row.id, {
-                          approved,
-                          completed: approved ? row.completed : false,
-                        });
-                      }}
-                      aria-label="İade onay"
-                    />
-                  </td>
-                  <td className="p-2 text-center align-middle">
-                    <input
-                      type="checkbox"
-                      className="size-4 accent-emerald-600"
-                      checked={row.completed}
-                      disabled={pending || !row.approved}
-                      onChange={(e) => {
-                        void toggle(row.id, { completed: e.target.checked });
-                      }}
-                      aria-label="Tamamlandı"
-                    />
-                  </td>
-                  <td className="p-1.5 align-top">
-                    <Input
-                      className="min-w-[8rem] bg-transparent"
-                      defaultValue={row.note ?? ""}
-                      placeholder="—"
-                      onBlur={(e) => {
-                        const v = e.target.value.trim() || null;
-                        if (v !== (row.note ?? null)) {
-                          void patchField(row, { note: v });
-                        }
-                      }}
-                    />
-                    {row.desi != null && (
-                      <span className="sr-only">
-                        {formatNumberTR(Number(row.desi), 2)}
-                      </span>
-                    )}
-                  </td>
-                  <td className="p-1.5 align-top">
-                    <Button
-                      type="button"
-                      size="icon-sm"
-                      variant="ghost"
-                      disabled={pending}
-                      onClick={() => remove(row.id)}
-                      aria-label="Sil"
-                    >
-                      <Trash2 className="size-3.5 text-destructive" />
-                    </Button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </details>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

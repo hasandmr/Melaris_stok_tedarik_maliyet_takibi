@@ -9,7 +9,8 @@ export default async function IadeTakipPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">İade Takip</h1>
         <p className="text-sm text-muted-foreground">
-          E-ticaret iadeleri · onay = işleme al · tamamlandı = depoya yerleştirildi
+          Günlük iade özeti · güne tıklayınca kalem detayı · sarı onay / yeşil
+          tamam
         </p>
       </div>
       <ReturnTrackingView
