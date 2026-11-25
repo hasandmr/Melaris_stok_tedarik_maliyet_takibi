@@ -5,11 +5,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ClipboardList,
-  Download,
   FileUp,
   LayoutDashboard,
   Package,
   PackagePlus,
+  PackageMinus,
   ScrollText,
   ShoppingBag,
   ShoppingCart,
@@ -30,7 +30,7 @@ const userNav = [
   { href: "/siparislerim", label: "Siparişlerim", icon: ShoppingBag },
   { href: "/satin-alma", label: "Satın Alma", icon: Truck },
   { href: "/hesap-ozeti", label: "Hesap Özeti", icon: Wallet },
-  { href: "/stok-indirme", label: "Stok İndirme", icon: Download },
+  { href: "/iade-takip", label: "İade Takip", icon: PackageMinus },
   { href: "/raporlar", label: "Raporlar", icon: ClipboardList },
 ];
 

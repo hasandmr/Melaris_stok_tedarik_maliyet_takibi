@@ -95,3 +95,46 @@ export const ADMIN_STOCK_TYPES: StockMovementType[] = [
   "adjustment",
   "reversal",
 ];
+
+export type ReturnCarrier =
+  | "DHL"
+  | "Hepsijet"
+  | "TEX"
+  | "Aras"
+  | "PTT"
+  | "MNG";
+
+export const RETURN_CARRIERS: ReturnCarrier[] = [
+  "DHL",
+  "Hepsijet",
+  "TEX",
+  "Aras",
+  "PTT",
+  "MNG",
+];
+
+export const RETURN_CARRIER_LABELS: Record<ReturnCarrier, string> = {
+  DHL: "DHL",
+  Hepsijet: "Hepsijet",
+  TEX: "TEX (Trendyol Express)",
+  Aras: "Aras",
+  PTT: "PTT",
+  MNG: "MNG",
+};
+
+export type ReturnTracking = {
+  id: string;
+  received_on: string;
+  carrier: string;
+  customer_name: string;
+  product_name: string | null;
+  sizes: string | null;
+  quantity: number;
+  desi: number | null;
+  approved: boolean;
+  completed: boolean;
+  note: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};

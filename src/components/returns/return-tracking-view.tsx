@@ -1,0 +1,599 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { formatInTimeZone } from "date-fns-tz";
+import { tr } from "date-fns/locale";
+import { Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import type { ReturnTracking } from "@/types/database";
+import {
+  RETURN_CARRIER_LABELS,
+  RETURN_CARRIERS,
+  type ReturnCarrier,
+} from "@/types/database";
+import {
+  deleteReturnTrackingAction,
+  saveReturnTrackingAction,
+  toggleReturnFlagsAction,
+} from "@/app/actions/returns";
+import { formatNumberTR } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { cn } from "@/lib/utils";
+
+const TZ = "Europe/Istanbul";
+
+const SETUP_SQL = `create table if not exists public.return_tracking (
+  id uuid primary key default gen_random_uuid(),
+  received_on date not null default (timezone('Europe/Istanbul', now()))::date,
+  carrier text not null,
+  customer_name text not null,
+  product_name text,
+  sizes text,
+  quantity numeric(12, 3) not null default 1 check (quantity > 0),
+  desi numeric(12, 3) check (desi is null or desi >= 0),
+  approved boolean not null default false,
+  completed boolean not null default false,
+  note text,
+  created_by uuid references public.profiles (id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint return_tracking_completed_requires_approved
+    check (not completed or approved)
+);
+alter table public.return_tracking enable row level security;
+create policy "return_tracking_all_approved" on public.return_tracking
+  for all using (public.is_approved_user())
+  with check (public.is_approved_user());`;
+
+type Props = {
+  rows: ReturnTracking[];
+  tableMissing?: boolean;
+  loadError?: string;
+};
+
+function todayIso(): string {
+  return formatInTimeZone(new Date(), TZ, "yyyy-MM-dd");
+}
+
+function formatDayLabel(isoDate: string): string {
+  return formatInTimeZone(
+    new Date(`${isoDate}T12:00:00+03:00`),
+    TZ,
+    "d MMMM",
+    { locale: tr },
+  );
+}
+
+function rowTone(approved: boolean, completed: boolean) {
+  if (approved && completed) return "bg-emerald-100/90 hover:bg-emerald-100";
+  if (approved) return "bg-amber-100/90 hover:bg-amber-100";
+  return "bg-white hover:bg-muted/30";
+}
+
+type Draft = {
+  received_on: string;
+  carrier: ReturnCarrier;
+  customer_name: string;
+  product_name: string;
+  sizes: string;
+  quantity: string;
+  desi: string;
+  note: string;
+};
+
+const emptyDraft = (): Draft => ({
+  received_on: todayIso(),
+  carrier: "Hepsijet",
+  customer_name: "",
+  product_name: "",
+  sizes: "",
+  quantity: "1",
+  desi: "",
+  note: "",
+});
+
+export function ReturnTrackingView({
+  rows,
+  tableMissing,
+  loadError,
+}: Props) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [filter, setFilter] = useState("");
+
+  const filtered = useMemo(() => {
+    const q = filter.trim().toLocaleLowerCase("tr-TR");
+    if (!q) return rows;
+    return rows.filter((r) =>
+      [r.customer_name, r.product_name, r.sizes, r.note, r.carrier]
+        .filter(Boolean)
+        .join(" ")
+        .toLocaleLowerCase("tr-TR")
+        .includes(q),
+    );
+  }, [rows, filter]);
+
+  function refresh() {
+    router.refresh();
+  }
+
+  function addRow() {
+    const qty = Number(draft.quantity);
+    const desiVal = draft.desi.trim() === "" ? null : Number(draft.desi);
+    if (!draft.customer_name.trim()) {
+      toast.error("Müşteri adı gerekli");
+      return;
+    }
+    if (!Number.isFinite(qty) || qty <= 0) {
+      toast.error("Adet geçersiz");
+      return;
+    }
+    startTransition(async () => {
+      const res = await saveReturnTrackingAction({
+        received_on: draft.received_on,
+        carrier: draft.carrier,
+        customer_name: draft.customer_name,
+        product_name: draft.product_name || null,
+        sizes: draft.sizes || null,
+        quantity: qty,
+        desi: desiVal,
+        note: draft.note || null,
+        approved: false,
+        completed: false,
+      });
+      if (res.error) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(res.success ?? "Eklendi");
+      setDraft(emptyDraft());
+      refresh();
+    });
+  }
+
+  function toggle(
+    id: string,
+    patch: { approved?: boolean; completed?: boolean },
+  ) {
+    startTransition(async () => {
+      const res = await toggleReturnFlagsAction({ id, ...patch });
+      if (res.error) {
+        toast.error(res.error);
+        return;
+      }
+      refresh();
+    });
+  }
+
+  function remove(id: string) {
+    if (!window.confirm("Bu iade kaydı silinsin mi?")) return;
+    startTransition(async () => {
+      const res = await deleteReturnTrackingAction(id);
+      if (res.error) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success("Silindi");
+      refresh();
+    });
+  }
+
+  async function patchField(
+    row: ReturnTracking,
+    patch: Partial<{
+      received_on: string;
+      carrier: string;
+      customer_name: string;
+      product_name: string | null;
+      sizes: string | null;
+      quantity: number;
+      desi: number | null;
+      note: string | null;
+    }>,
+  ) {
+    const res = await saveReturnTrackingAction({
+      id: row.id,
+      received_on: patch.received_on ?? row.received_on,
+      carrier: (patch.carrier ?? row.carrier) as ReturnCarrier,
+      customer_name: patch.customer_name ?? row.customer_name,
+      product_name:
+        patch.product_name !== undefined
+          ? patch.product_name
+          : row.product_name,
+      sizes: patch.sizes !== undefined ? patch.sizes : row.sizes,
+      quantity: patch.quantity ?? Number(row.quantity),
+      desi: patch.desi !== undefined ? patch.desi : row.desi,
+      note: patch.note !== undefined ? patch.note : row.note,
+      approved: row.approved,
+      completed: row.completed,
+    });
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    refresh();
+  }
+
+  if (tableMissing) {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>İade tablosu henüz kurulmadı</AlertTitle>
+        <AlertDescription className="space-y-3">
+          <p>
+            Supabase SQL Editor’da aşağıdaki komutu bir kez çalıştırın, sonra
+            sayfayı yenileyin.
+          </p>
+          <pre className="max-h-48 overflow-auto rounded-lg bg-black/80 p-3 text-[11px] text-white whitespace-pre-wrap">
+            {SETUP_SQL}
+          </pre>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              void navigator.clipboard.writeText(SETUP_SQL);
+              toast.success("SQL kopyalandı");
+            }}
+          >
+            SQL’i kopyala
+          </Button>
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>Kayıtlar yüklenemedi</AlertTitle>
+        <AlertDescription>{loadError}</AlertDescription>
+      </Alert>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+        <h2 className="mb-3 text-sm font-semibold">Yeni iade kaydı</h2>
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="rt-date">Tarih</Label>
+            <Input
+              id="rt-date"
+              type="date"
+              value={draft.received_on}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, received_on: e.target.value }))
+              }
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="rt-carrier">Kargo firması</Label>
+            <select
+              id="rt-carrier"
+              className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
+              value={draft.carrier}
+              onChange={(e) =>
+                setDraft((d) => ({
+                  ...d,
+                  carrier: e.target.value as ReturnCarrier,
+                }))
+              }
+            >
+              {RETURN_CARRIERS.map((c) => (
+                <option key={c} value={c}>
+                  {RETURN_CARRIER_LABELS[c]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="rt-who">Kimden</Label>
+            <Input
+              id="rt-who"
+              placeholder="Müşteri adı soyadı"
+              value={draft.customer_name}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, customer_name: e.target.value }))
+              }
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="rt-product">Ürün (opsiyonel)</Label>
+            <Input
+              id="rt-product"
+              placeholder="Örn. venera 7808"
+              value={draft.product_name}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, product_name: e.target.value }))
+              }
+            />
+          </div>
+          <div className="space-y-1.5 md:col-span-2">
+            <Label htmlFor="rt-sizes">Ebat (opsiyonel, satır satır)</Label>
+            <Textarea
+              id="rt-sizes"
+              rows={2}
+              placeholder={"160x230\n80x150"}
+              value={draft.sizes}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, sizes: e.target.value }))
+              }
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="rt-qty">Adet</Label>
+            <Input
+              id="rt-qty"
+              type="number"
+              min="0.001"
+              step="any"
+              value={draft.quantity}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, quantity: e.target.value }))
+              }
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="rt-desi">Desi (opsiyonel)</Label>
+            <Input
+              id="rt-desi"
+              type="number"
+              min="0"
+              step="any"
+              value={draft.desi}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, desi: e.target.value }))
+              }
+            />
+          </div>
+          <div className="space-y-1.5 md:col-span-2 xl:col-span-4">
+            <Label htmlFor="rt-note">Açıklama</Label>
+            <Input
+              id="rt-note"
+              placeholder="Örn. koku var diyor"
+              value={draft.note}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, note: e.target.value }))
+              }
+            />
+          </div>
+        </div>
+        <div className="mt-3 flex justify-end">
+          <Button type="button" onClick={addRow} disabled={pending}>
+            <Plus className="size-4" />
+            {pending ? "Kaydediliyor…" : "Satır ekle"}
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Input
+          className="max-w-sm"
+          placeholder="Müşteri, ürün, not ara…"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+        <p className="text-xs text-muted-foreground">
+          Sarı = iade onay · Yeşil = tamamlandı · {filtered.length} kayıt
+        </p>
+      </div>
+
+      <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
+        <table className="w-full min-w-[960px] text-sm">
+          <thead>
+            <tr className="bg-cyan-500 text-left text-white">
+              <th className="p-2.5 font-semibold">Tarih</th>
+              <th className="p-2.5 font-semibold">Kargo firm.</th>
+              <th className="p-2.5 font-semibold">Kimden</th>
+              <th className="p-2.5 font-semibold">Ürün</th>
+              <th className="p-2.5 font-semibold">Ebat</th>
+              <th className="p-2.5 text-right font-semibold">Adet</th>
+              <th className="p-2.5 text-right font-semibold">Desi</th>
+              <th className="p-2.5 text-center font-semibold">İade onay</th>
+              <th className="p-2.5 text-center font-semibold">Tamamlandı</th>
+              <th className="p-2.5 font-semibold">Açıklama</th>
+              <th className="p-2.5 font-semibold" />
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={11}
+                  className="p-10 text-center text-muted-foreground"
+                >
+                  Henüz iade kaydı yok. Yukarıdan ekleyin.
+                </td>
+              </tr>
+            ) : (
+              filtered.map((row) => (
+                <tr
+                  key={row.id}
+                  className={cn(
+                    "border-b border-black/5 last:border-0",
+                    rowTone(row.approved, row.completed),
+                  )}
+                >
+                  <td className="p-1.5 align-top">
+                    <Input
+                      type="date"
+                      className="h-8 min-w-[9.5rem] bg-transparent"
+                      defaultValue={row.received_on}
+                      onBlur={(e) => {
+                        if (e.target.value && e.target.value !== row.received_on) {
+                          void patchField(row, {
+                            received_on: e.target.value,
+                          });
+                        }
+                      }}
+                    />
+                    <p className="mt-0.5 px-1 text-[10px] text-muted-foreground capitalize">
+                      {formatDayLabel(row.received_on)}
+                    </p>
+                  </td>
+                  <td className="p-1.5 align-top">
+                    <select
+                      className="h-8 w-full min-w-[7rem] rounded-lg border border-input bg-transparent px-2 text-sm"
+                      defaultValue={row.carrier}
+                      onChange={(e) => {
+                        void patchField(row, { carrier: e.target.value });
+                      }}
+                    >
+                      {RETURN_CARRIERS.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                      {!RETURN_CARRIERS.includes(
+                        row.carrier as ReturnCarrier,
+                      ) && (
+                        <option value={row.carrier}>{row.carrier}</option>
+                      )}
+                    </select>
+                  </td>
+                  <td className="p-1.5 align-top">
+                    <Input
+                      className="min-w-[8rem] bg-transparent"
+                      defaultValue={row.customer_name}
+                      onBlur={(e) => {
+                        const v = e.target.value.trim();
+                        if (v && v !== row.customer_name) {
+                          void patchField(row, { customer_name: v });
+                        }
+                      }}
+                    />
+                  </td>
+                  <td className="p-1.5 align-top">
+                    <Input
+                      className="min-w-[7rem] bg-transparent"
+                      defaultValue={row.product_name ?? ""}
+                      placeholder="—"
+                      onBlur={(e) => {
+                        const v = e.target.value.trim() || null;
+                        if (v !== (row.product_name ?? null)) {
+                          void patchField(row, { product_name: v });
+                        }
+                      }}
+                    />
+                  </td>
+                  <td className="p-1.5 align-top">
+                    <Textarea
+                      rows={2}
+                      className="min-w-[7rem] resize-y bg-transparent text-sm"
+                      defaultValue={row.sizes ?? ""}
+                      placeholder="—"
+                      onBlur={(e) => {
+                        const v = e.target.value.trim() || null;
+                        if (v !== (row.sizes ?? null)) {
+                          void patchField(row, { sizes: v });
+                        }
+                      }}
+                    />
+                  </td>
+                  <td className="p-1.5 align-top">
+                    <Input
+                      type="number"
+                      min="0.001"
+                      step="any"
+                      className="w-20 bg-transparent text-right tabular-nums"
+                      defaultValue={Number(row.quantity)}
+                      onBlur={(e) => {
+                        const n = Number(e.target.value);
+                        if (Number.isFinite(n) && n > 0 && n !== Number(row.quantity)) {
+                          void patchField(row, { quantity: n });
+                        }
+                      }}
+                    />
+                  </td>
+                  <td className="p-1.5 align-top">
+                    <Input
+                      type="number"
+                      min="0"
+                      step="any"
+                      className="w-20 bg-transparent text-right tabular-nums"
+                      defaultValue={row.desi ?? ""}
+                      placeholder="—"
+                      onBlur={(e) => {
+                        const raw = e.target.value.trim();
+                        const n = raw === "" ? null : Number(raw);
+                        const prev = row.desi == null ? null : Number(row.desi);
+                        if (n !== prev) {
+                          void patchField(row, { desi: n });
+                        }
+                      }}
+                    />
+                  </td>
+                  <td className="p-2 text-center align-middle">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-[var(--melaris-brand)]"
+                      checked={row.approved}
+                      disabled={pending}
+                      onChange={(e) => {
+                        const approved = e.target.checked;
+                        void toggle(row.id, {
+                          approved,
+                          completed: approved ? row.completed : false,
+                        });
+                      }}
+                      aria-label="İade onay"
+                    />
+                  </td>
+                  <td className="p-2 text-center align-middle">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-emerald-600"
+                      checked={row.completed}
+                      disabled={pending || !row.approved}
+                      onChange={(e) => {
+                        void toggle(row.id, { completed: e.target.checked });
+                      }}
+                      aria-label="Tamamlandı"
+                    />
+                  </td>
+                  <td className="p-1.5 align-top">
+                    <Input
+                      className="min-w-[8rem] bg-transparent"
+                      defaultValue={row.note ?? ""}
+                      placeholder="—"
+                      onBlur={(e) => {
+                        const v = e.target.value.trim() || null;
+                        if (v !== (row.note ?? null)) {
+                          void patchField(row, { note: v });
+                        }
+                      }}
+                    />
+                    {row.desi != null && (
+                      <span className="sr-only">
+                        {formatNumberTR(Number(row.desi), 2)}
+                      </span>
+                    )}
+                  </td>
+                  <td className="p-1.5 align-top">
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      disabled={pending}
+                      onClick={() => remove(row.id)}
+                      aria-label="Sil"
+                    >
+                      <Trash2 className="size-3.5 text-destructive" />
+                    </Button>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

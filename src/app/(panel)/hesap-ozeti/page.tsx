@@ -28,8 +28,8 @@ export default async function HesapOzetiPage() {
           <LinkButton href="/raporlar" variant="outline" size="sm">
             Ekstre / Raporlar
           </LinkButton>
-          <LinkButton href="/stok-indirme" size="sm">
-            Stok İndir
+          <LinkButton href="/iade-takip" size="sm">
+            İade Takip
           </LinkButton>
         </div>
       </div>

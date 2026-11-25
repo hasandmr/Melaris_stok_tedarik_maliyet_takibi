@@ -120,8 +120,8 @@ export function CatalogView({
           </p>
         </div>
         <div className="flex gap-2">
-          <LinkButton href="/stok-indirme" variant="outline" size="sm">
-            Excel İndir
+          <LinkButton href="/raporlar" variant="outline" size="sm">
+            Raporlar
           </LinkButton>
           <Button
             type="button"
