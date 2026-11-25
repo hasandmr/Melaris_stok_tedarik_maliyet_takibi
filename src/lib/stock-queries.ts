@@ -79,6 +79,30 @@ export async function listStockMovements(options?: {
   return data as StockMovementRow[];
 }
 
+/** Depo girişleri; ters kayıtla iptal edilenleri hariç tutar. */
+export async function listActivePurchaseMovements(
+  limit = 200,
+): Promise<StockMovementRow[]> {
+  const movements = await listStockMovements({ type: "in", limit });
+  if (movements.length === 0 || !isSupabaseConfigured()) return movements;
+
+  const { createClient } = await import("@/lib/supabase/server");
+  const supabase = await createClient();
+  const ids = movements.map((m) => m.id);
+  const { data: reversals } = await supabase
+    .from("stock_movements")
+    .select("reverses_movement_id")
+    .eq("movement_type", "reversal")
+    .in("reverses_movement_id", ids);
+
+  const reversed = new Set(
+    (reversals ?? [])
+      .map((r) => r.reverses_movement_id as string | null)
+      .filter(Boolean),
+  );
+  return movements.filter((m) => !reversed.has(m.id));
+}
+
 export async function getDashboardStockStats() {
   if (!isSupabaseConfigured()) {
     return { totalQty: 0, totalCost: 0 };

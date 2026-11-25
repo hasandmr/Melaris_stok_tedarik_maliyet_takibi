@@ -214,3 +214,301 @@ export async function placeOrderAction(input: {
     success: `${orderTag} oluşturuldu · ${ok} kalem depoya giriş yapıldı.`,
   };
 }
+
+const correctionUpdateSchema = z.object({
+  id: z.string().uuid(),
+  quantity: z.number().positive(),
+  unitPrice: z.number().min(0),
+  note: z.string().trim().max(2000).nullable(),
+  movedAt: z.string().min(1),
+});
+
+const correctionAddSchema = z.object({
+  productId: z.string().uuid(),
+  quantity: z.number().positive(),
+  unitPrice: z.number().min(0).optional(),
+  note: z.string().trim().max(2000).nullable().optional(),
+  movedAt: z.string().min(1),
+});
+
+const correctionsSchema = z.object({
+  deletes: z.array(z.string().uuid()),
+  updates: z.array(correctionUpdateSchema),
+  adds: z.array(correctionAddSchema),
+});
+
+function revalidateOrderPaths() {
+  revalidatePath("/siparislerim");
+  revalidatePath("/siparislerim/duzenle");
+  revalidatePath("/stok");
+  revalidatePath("/dashboard");
+  revalidatePath("/hesap-ozeti");
+  revalidatePath("/raporlar");
+  revalidatePath("/urunler");
+}
+
+/** Geçmiş alış kalemlerini toplu düzelt: sil / güncelle / ekle. */
+export async function saveOrderCorrectionsAction(input: {
+  deletes: string[];
+  updates: Array<{
+    id: string;
+    quantity: number;
+    unitPrice: number;
+    note: string | null;
+    movedAt: string;
+  }>;
+  adds: Array<{
+    productId: string;
+    quantity: number;
+    unitPrice?: number;
+    note?: string | null;
+    movedAt: string;
+  }>;
+}): Promise<OrderActionState> {
+  const profile = await getCurrentProfile();
+  if (!profile || !canAccessPanel(profile) || !isSupabaseConfigured()) {
+    return { error: "Bu işlem için yetkiniz yok." };
+  }
+
+  const parsed = correctionsSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Geçersiz düzeltme" };
+  }
+
+  const { deletes, updates, adds } = parsed.data;
+  if (deletes.length + updates.length + adds.length === 0) {
+    return { success: "Değişiklik yok." };
+  }
+
+  const { createAdminClient } = await import("@/lib/supabase/admin");
+  const admin = createAdminClient();
+  const errors: string[] = [];
+  let changed = 0;
+
+  for (const id of deletes) {
+    const { data: mov, error } = await admin
+      .from("stock_movements")
+      .select("*")
+      .eq("id", id)
+      .eq("movement_type", "in")
+      .maybeSingle();
+    if (error || !mov) {
+      errors.push(`Silinemedi: kayıt bulunamadı`);
+      continue;
+    }
+
+    const { data: existingRev } = await admin
+      .from("stock_movements")
+      .select("id")
+      .eq("reverses_movement_id", id)
+      .eq("movement_type", "reversal")
+      .maybeSingle();
+    if (existingRev) {
+      errors.push(`${mov.product_name_snapshot}: zaten iptal`);
+      continue;
+    }
+
+    const { data: product, error: pErr } = await admin
+      .from("products")
+      .select("id, stock_qty, name")
+      .eq("id", mov.product_id)
+      .maybeSingle();
+    if (pErr || !product) {
+      errors.push(`${mov.product_name_snapshot}: ürün yok`);
+      continue;
+    }
+
+    const qty = Number(mov.quantity) || 0;
+    const newStock = Number(product.stock_qty) - qty;
+    if (newStock < 0) {
+      errors.push(
+        `${product.name}: silince stok eksiye düşer (mevcut ${product.stock_qty})`,
+      );
+      continue;
+    }
+
+    const { error: uErr } = await admin
+      .from("products")
+      .update({ stock_qty: newStock })
+      .eq("id", product.id)
+      .eq("stock_qty", product.stock_qty);
+    if (uErr) {
+      errors.push(`${product.name}: stok güncellenemedi`);
+      continue;
+    }
+
+    const { error: dErr } = await admin
+      .from("stock_movements")
+      .delete()
+      .eq("id", id);
+    if (dErr) {
+      await admin
+        .from("products")
+        .update({ stock_qty: product.stock_qty })
+        .eq("id", product.id);
+      errors.push(`${product.name}: kayıt silinemedi`);
+      continue;
+    }
+    changed += 1;
+  }
+
+  for (const u of updates) {
+    const { data: mov, error } = await admin
+      .from("stock_movements")
+      .select("*")
+      .eq("id", u.id)
+      .eq("movement_type", "in")
+      .maybeSingle();
+    if (error || !mov) {
+      errors.push("Güncelleme: kayıt bulunamadı");
+      continue;
+    }
+
+    const { data: existingRev } = await admin
+      .from("stock_movements")
+      .select("id")
+      .eq("reverses_movement_id", u.id)
+      .eq("movement_type", "reversal")
+      .maybeSingle();
+    if (existingRev) {
+      errors.push(`${mov.product_name_snapshot}: iptal edilmiş`);
+      continue;
+    }
+
+    const oldQty = Number(mov.quantity) || 0;
+    const delta = u.quantity - oldQty;
+    const movedAt = new Date(u.movedAt).toISOString();
+    if (Number.isNaN(new Date(u.movedAt).getTime())) {
+      errors.push(`${mov.product_name_snapshot}: geçersiz tarih`);
+      continue;
+    }
+
+    if (delta !== 0) {
+      const { data: product, error: pErr } = await admin
+        .from("products")
+        .select("id, stock_qty, name")
+        .eq("id", mov.product_id)
+        .maybeSingle();
+      if (pErr || !product) {
+        errors.push(`${mov.product_name_snapshot}: ürün yok`);
+        continue;
+      }
+      const newStock = Number(product.stock_qty) + delta;
+      if (newStock < 0) {
+        errors.push(
+          `${product.name}: adet düşürülünce stok eksiye düşer (mevcut ${product.stock_qty})`,
+        );
+        continue;
+      }
+      const { error: uErr } = await admin
+        .from("products")
+        .update({ stock_qty: newStock })
+        .eq("id", product.id)
+        .eq("stock_qty", product.stock_qty);
+      if (uErr) {
+        errors.push(`${product.name}: stok güncellenemedi`);
+        continue;
+      }
+    }
+
+    const total = Math.round(u.quantity * u.unitPrice * 100) / 100;
+    const patch: Record<string, unknown> = {
+      quantity: u.quantity,
+      unit_price: u.unitPrice,
+      total_amount: total,
+      note: u.note,
+      moved_at: movedAt,
+    };
+    let { error: mErr } = await admin
+      .from("stock_movements")
+      .update({ ...patch, stock_effect: u.quantity })
+      .eq("id", u.id);
+    if (mErr && /stock_effect/i.test(mErr.message ?? "")) {
+      ({ error: mErr } = await admin
+        .from("stock_movements")
+        .update(patch)
+        .eq("id", u.id));
+    }
+    if (mErr) {
+      if (delta !== 0) {
+        const { data: product } = await admin
+          .from("products")
+          .select("stock_qty")
+          .eq("id", mov.product_id)
+          .maybeSingle();
+        if (product) {
+          await admin
+            .from("products")
+            .update({ stock_qty: Number(product.stock_qty) - delta })
+            .eq("id", mov.product_id);
+        }
+      }
+      errors.push(`${mov.product_name_snapshot}: ${mErr.message}`);
+      continue;
+    }
+    changed += 1;
+  }
+
+  for (const a of adds) {
+    const { data: product, error: pErr } = await admin
+      .from("products")
+      .select("id, name, supplier_id, stock_qty, purchase_price, is_active")
+      .eq("id", a.productId)
+      .maybeSingle();
+    if (pErr || !product) {
+      errors.push("Ekleme: ürün bulunamadı");
+      continue;
+    }
+    if (!product.is_active) {
+      errors.push(`${product.name}: pasif ürün`);
+      continue;
+    }
+
+    const unitPrice =
+      a.unitPrice != null && a.unitPrice >= 0
+        ? a.unitPrice
+        : Number(product.purchase_price) || 0;
+    const movedAt = new Date(a.movedAt).toISOString();
+    if (Number.isNaN(new Date(a.movedAt).getTime())) {
+      errors.push(`${product.name}: geçersiz tarih`);
+      continue;
+    }
+
+    const note =
+      a.note?.trim() ||
+      `DUZELT · ${product.name}`;
+
+    const written = await insertStockIn({
+      admin,
+      product: {
+        id: product.id,
+        name: product.name,
+        supplier_id: product.supplier_id,
+        stock_qty: Number(product.stock_qty),
+        purchase_price: unitPrice,
+      },
+      quantity: a.quantity,
+      unitPrice,
+      note,
+      userId: profile.id,
+      movedAt,
+    });
+    if (written.error) {
+      errors.push(`${product.name}: ${written.error}`);
+      continue;
+    }
+    changed += 1;
+  }
+
+  revalidateOrderPaths();
+
+  if (changed === 0) {
+    return { error: errors[0] ?? "Hiçbir kayıt güncellenemedi." };
+  }
+  if (errors.length) {
+    return {
+      success: `${changed} değişiklik kaydedildi; ${errors.length} hata: ${errors[0]}`,
+    };
+  }
+  return { success: `${changed} değişiklik kaydedildi.` };
+}

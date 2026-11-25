@@ -1,12 +1,9 @@
-import { listStockMovements } from "@/lib/stock-queries";
+import { listActivePurchaseMovements } from "@/lib/stock-queries";
 import { LinkButton } from "@/components/ui/link-button";
 import { OrdersByDay } from "@/components/orders/orders-by-day";
 
 export default async function SiparislerimPage() {
-  const movements = await listStockMovements({
-    type: "in",
-    limit: 200,
-  });
+  const movements = await listActivePurchaseMovements(200);
 
   return (
     <div className="space-y-6">
@@ -17,7 +14,7 @@ export default async function SiparislerimPage() {
             Günlük depo girişleri · güne tıklayınca kalem detayı
           </p>
         </div>
-        <LinkButton href="/satin-alma">Yeni Sipariş Ver</LinkButton>
+        <LinkButton href="/siparislerim/duzenle">Kayıt Düzelt</LinkButton>
       </div>
 
       <OrdersByDay movements={movements} />
