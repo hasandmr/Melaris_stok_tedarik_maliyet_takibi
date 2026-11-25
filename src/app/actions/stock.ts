@@ -285,28 +285,23 @@ export async function createStockMovementAction(
   try {
     const { createClient } = await import("@/lib/supabase/server");
     const supabase = await createClient();
-    const { data: rpcData, error: rpcError } = await supabase.rpc(
-      "apply_stock_movement",
-      {
-        p_product_id: parsed.data.product_id,
-        p_movement_type: type,
-        p_quantity: parsed.data.quantity,
-        p_unit_price: parsed.data.unit_price,
-        p_note:
-          type === "adjustment"
-            ? encodeAdjustmentSign(
-                parsed.data.note,
-                parsed.data.adjustment_sign === "-1" ? -1 : 1,
-              )
-            : parsed.data.note,
-        p_moved_at: movedAt,
-        p_reverses_movement_id: null,
-        p_adjustment_sign:
-          type === "adjustment" && parsed.data.adjustment_sign === "-1"
-            ? -1
-            : 1,
-      },
-    );
+    const { error: rpcError } = await supabase.rpc("apply_stock_movement", {
+      p_product_id: parsed.data.product_id,
+      p_movement_type: type,
+      p_quantity: parsed.data.quantity,
+      p_unit_price: parsed.data.unit_price,
+      p_note:
+        type === "adjustment"
+          ? encodeAdjustmentSign(
+              parsed.data.note,
+              parsed.data.adjustment_sign === "-1" ? -1 : 1,
+            )
+          : parsed.data.note,
+      p_moved_at: movedAt,
+      p_reverses_movement_id: null,
+      p_adjustment_sign:
+        type === "adjustment" && parsed.data.adjustment_sign === "-1" ? -1 : 1,
+    });
 
     if (!rpcError) {
       revalidatePath("/stok");

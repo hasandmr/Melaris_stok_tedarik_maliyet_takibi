@@ -11,7 +11,7 @@ import {
   setUserStatusAction,
   type ActionState,
 } from "@/app/actions/users";
-import { isPrimaryOwner } from "@/lib/users";
+import { isPrimaryOwner } from "@/lib/primary-owner";
 import { formatDateTimeTR } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { isSupabaseConfigured } from "@/lib/env";
-import { isPrimaryOwner } from "@/lib/users";
+import { isPrimaryOwner } from "@/lib/primary-owner";
 import type { UserRole, UserStatus } from "@/types/database";
 
 export type ActionState = { error?: string; success?: string };
