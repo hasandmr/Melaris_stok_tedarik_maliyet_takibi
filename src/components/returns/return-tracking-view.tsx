@@ -23,11 +23,7 @@ import {
   saveReturnTrackingAction,
   toggleReturnFlagsAction,
 } from "@/app/actions/returns";
-import {
-  daysInMonth,
-  istanbulMonthKey,
-  shiftMonthKey,
-} from "@/lib/return-dates";
+import { daysInMonth, shiftMonthKey } from "@/lib/return-dates";
 import { formatNumberTR } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,6 +62,8 @@ type Props = {
   /** Yeniden eskiye YYYY-MM */
   months: string[];
   monthKey: string;
+  /** Gezinilebilen en yeni ay (bugün veya verisi olan ileri ay) */
+  maxMonth: string;
   tableMissing?: boolean;
   loadError?: string;
 };
@@ -128,6 +126,7 @@ export function ReturnTrackingView({
   rows,
   months,
   monthKey,
+  maxMonth,
   tableMissing,
   loadError,
 }: Props) {
@@ -142,10 +141,9 @@ export function ReturnTrackingView({
   }));
   const [filter, setFilter] = useState("");
 
-  const currentMonth = istanbulMonthKey();
   const monthIndex = Math.max(0, months.indexOf(monthKey));
-  const newerMonth =
-    monthKey < currentMonth ? shiftMonthKey(monthKey, 1) : null;
+  const nextCandidate = shiftMonthKey(monthKey, 1);
+  const newerMonth = nextCandidate <= maxMonth ? nextCandidate : null;
   const olderMonth = shiftMonthKey(monthKey, -1);
 
   function goMonth(next: string) {
@@ -166,7 +164,7 @@ export function ReturnTrackingView({
     );
   }, [rows, filter]);
 
-  /** Ayın tüm günleri (1…N), yeniden eskiye; kaydı olmayan günler boş. */
+  /** Yalnızca iadesi olan günler, yeniden eskiye. */
   const dayGroups = useMemo(() => {
     const map = new Map<string, ReturnTracking[]>();
     for (const r of filtered) {
@@ -176,41 +174,39 @@ export function ReturnTrackingView({
       map.set(key, list);
     }
 
-    const n = daysInMonth(monthKey);
-    const keys: string[] = [];
-    for (let d = n; d >= 1; d -= 1) {
-      keys.push(`${monthKey}-${String(d).padStart(2, "0")}`);
-    }
-
-    return keys.map((dayKey) => {
-      const dayRows = map.get(dayKey) ?? [];
-      const totalQty = dayRows.reduce(
-        (s, r) => s + (Number(r.quantity) || 0),
-        0,
-      );
-      const pendingCount = dayRows.filter(
-        (r) => !r.approved && !r.completed,
-      ).length;
-      const approvedOnly = dayRows.filter(
-        (r) => r.approved && !r.completed,
-      ).length;
-      const done = dayRows.filter((r) => r.completed).length;
-      return {
-        dayKey,
-        rows: dayRows,
-        totalQty,
-        pendingCount,
-        approvedOnly,
-        done,
-      };
-    });
-  }, [filtered, monthKey]);
+    return [...map.keys()]
+      .sort((a, b) => b.localeCompare(a))
+      .map((dayKey) => {
+        const dayRows = map.get(dayKey)!;
+        const totalQty = dayRows.reduce(
+          (s, r) => s + (Number(r.quantity) || 0),
+          0,
+        );
+        const pendingCount = dayRows.filter(
+          (r) => !r.approved && !r.completed,
+        ).length;
+        const approvedOnly = dayRows.filter(
+          (r) => r.approved && !r.completed,
+        ).length;
+        const done = dayRows.filter((r) => r.completed).length;
+        return {
+          dayKey,
+          rows: dayRows,
+          totalQty,
+          pendingCount,
+          approvedOnly,
+          done,
+        };
+      });
+  }, [filtered]);
 
   const monthStats = useMemo(() => {
-    const total = filtered.length;
-    const withData = dayGroups.filter((g) => g.rows.length > 0).length;
-    return { total, withData, days: dayGroups.length };
-  }, [filtered, dayGroups]);
+    return {
+      total: filtered.length,
+      withData: dayGroups.length,
+      daysInMonth: daysInMonth(monthKey),
+    };
+  }, [filtered, dayGroups, monthKey]);
 
   function refresh() {
     router.refresh();
@@ -488,8 +484,7 @@ export function ReturnTrackingView({
         <div className="min-w-0 text-center">
           <p className="font-semibold capitalize">{monthTitle(monthKey)}</p>
           <p className="text-xs text-muted-foreground">
-            {monthStats.days} gün · {monthStats.withData} dolu ·{" "}
-            {monthStats.total} iade
+            {monthStats.withData} gün · {monthStats.total} iade
             {months.length > 1 &&
               ` · sayfa ${Math.max(monthIndex, 0) + 1}/${months.length}`}
           </p>
@@ -518,25 +513,17 @@ export function ReturnTrackingView({
         </p>
       </div>
 
+      {dayGroups.length === 0 ? (
+        <div className="rounded-2xl border border-border bg-card px-6 py-12 text-center text-sm text-muted-foreground shadow-sm">
+          Bu ayda iade kaydı yok. Yukarıdan ekleyin veya başka aya geçin.
+        </div>
+      ) : (
       <div className="space-y-2">
-          {dayGroups.map((g) =>
-            g.rows.length === 0 ? (
-              <div
-                key={g.dayKey}
-                className="flex items-center gap-3 rounded-2xl border border-dashed border-border bg-card/60 px-4 py-3 text-sm"
-              >
-                <div className="size-4 shrink-0" aria-hidden />
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium capitalize text-muted-foreground">
-                    {dayHeading(g.dayKey)}
-                  </p>
-                  <p className="text-xs text-muted-foreground">İade yok</p>
-                </div>
-              </div>
-            ) : (
+          {dayGroups.map((g, index) => (
             <details
               key={g.dayKey}
               className="group overflow-hidden rounded-2xl border border-border bg-card shadow-sm open:shadow-md"
+              open={index === 0}
             >
               <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40 [&::-webkit-details-marker]:hidden">
                 <ChevronDown
@@ -749,9 +736,9 @@ export function ReturnTrackingView({
                 </div>
               </div>
             </details>
-            ),
-          )}
+          ))}
       </div>
+      )}
     </div>
   );
 }
