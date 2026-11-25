@@ -5,13 +5,17 @@ import { useRouter } from "next/navigation";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { StockTrackingItem } from "@/types/database";
-import { seriesKey } from "@/lib/stock-tracking-utils";
+import { qualityLabel } from "@/lib/stock-tracking-utils";
 import {
   deleteStockTrackingAction,
   saveStockTrackingAction,
   setStockTrackingQtyAction,
 } from "@/app/actions/stock-tracking";
-import { matchesFlexibleSearch } from "@/lib/search";
+import {
+  createSupplierAction,
+  type ActionState,
+} from "@/app/actions/suppliers";
+import { matchesFlexibleSearch, rankFlexibleMatches } from "@/lib/search";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,6 +28,7 @@ const SETUP_SQL = `create table if not exists public.stock_tracking (
   size_label text not null,
   quantity integer not null default 0 check (quantity >= 0),
   supplier_name text,
+  quality_name text,
   note text,
   sort_order integer not null default 0,
   created_by uuid references public.profiles (id),
@@ -31,6 +36,7 @@ const SETUP_SQL = `create table if not exists public.stock_tracking (
   updated_at timestamptz not null default now(),
   unique (product_name, size_label)
 );
+alter table public.stock_tracking add column if not exists quality_name text;
 alter table public.stock_tracking enable row level security;
 create policy "stock_tracking_all_approved" on public.stock_tracking
   for all using (public.is_approved_user())
@@ -38,6 +44,8 @@ create policy "stock_tracking_all_approved" on public.stock_tracking
 
 type Props = {
   rows: StockTrackingItem[];
+  suppliers: string[];
+  isAdminUser?: boolean;
   tableMissing?: boolean;
   loadError?: string;
 };
@@ -47,6 +55,7 @@ type Draft = {
   size_label: string;
   quantity: string;
   supplier_name: string;
+  quality_name: string;
 };
 
 const emptyDraft = (): Draft => ({
@@ -54,36 +63,77 @@ const emptyDraft = (): Draft => ({
   size_label: "",
   quantity: "1",
   supplier_name: "",
+  quality_name: "",
 });
 
-export function StockTrackingView({ rows, tableMissing, loadError }: Props) {
+export function StockTrackingView({
+  rows,
+  suppliers: initialSuppliers,
+  isAdminUser,
+  tableMissing,
+  loadError,
+}: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [filter, setFilter] = useState("");
-  const [series, setSeries] = useState<string>("");
+  const [quality, setQuality] = useState("");
+  const [supplier, setSupplier] = useState("");
+  const [extraQualities, setExtraQualities] = useState<string[]>([]);
+  const [extraSuppliers, setExtraSuppliers] = useState<string[]>([]);
+  const [newSupplierName, setNewSupplierName] = useState("");
+  const [newQualityName, setNewQualityName] = useState("");
+  const [showAddForms, setShowAddForms] = useState(false);
 
   function refresh() {
     router.refresh();
   }
 
-  const seriesList = useMemo(() => {
-    const set = new Set<string>();
-    for (const r of rows) set.add(seriesKey(r.product_name));
-    return [...set].filter(Boolean).sort((a, b) => a.localeCompare(b, "tr"));
-  }, [rows]);
+  const supplierOptions = useMemo(() => {
+    const set = new Set<string>([
+      ...initialSuppliers,
+      ...extraSuppliers,
+      ...rows.map((r) => r.supplier_name).filter(Boolean) as string[],
+    ]);
+    return [...set].sort((a, b) => a.localeCompare(b, "tr"));
+  }, [initialSuppliers, extraSuppliers, rows]);
+
+  const qualityOptions = useMemo(() => {
+    const set = new Set<string>(extraQualities);
+    for (const r of rows) {
+      set.add(qualityLabel(r.product_name, r.quality_name));
+    }
+    return [...set]
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b, "tr"));
+  }, [rows, extraQualities]);
 
   const filtered = useMemo(() => {
     return rows.filter((r) => {
-      if (series && seriesKey(r.product_name) !== series) return false;
+      if (supplier && (r.supplier_name ?? "") !== supplier) return false;
+      const q = qualityLabel(r.product_name, r.quality_name);
+      if (quality && q.toLocaleLowerCase("tr-TR") !== quality.toLocaleLowerCase("tr-TR")) {
+        return false;
+      }
       return matchesFlexibleSearch(
         filter,
         r.product_name,
         r.size_label,
         r.supplier_name,
+        r.quality_name,
       );
     });
-  }, [rows, filter, series]);
+  }, [rows, filter, quality, supplier]);
+
+  const suggestions = useMemo(() => {
+    if (filter.trim().length < 2) return [];
+    return rankFlexibleMatches(
+      filter,
+      rows,
+      (r) => [r.product_name, r.size_label, r.supplier_name, r.quality_name],
+      10,
+    );
+  }, [filter, rows]);
 
   const totalQty = useMemo(
     () => filtered.reduce((s, r) => s + (Number(r.quantity) || 0), 0),
@@ -110,6 +160,7 @@ export function StockTrackingView({ rows, tableMissing, loadError }: Props) {
         size_label: draft.size_label,
         quantity: qty,
         supplier_name: draft.supplier_name || null,
+        quality_name: draft.quality_name || null,
       });
       if (res.error) {
         toast.error(res.error);
@@ -118,8 +169,8 @@ export function StockTrackingView({ rows, tableMissing, loadError }: Props) {
       toast.success(res.success ?? "Eklendi");
       setDraft((d) => ({
         ...emptyDraft(),
-        product_name: d.product_name,
         supplier_name: d.supplier_name,
+        quality_name: d.quality_name,
       }));
       refresh();
     });
@@ -145,6 +196,54 @@ export function StockTrackingView({ rows, tableMissing, loadError }: Props) {
         return;
       }
       toast.success("Silindi");
+      refresh();
+    });
+  }
+
+  function addQualityLocal() {
+    const name = newQualityName.trim();
+    if (!name) {
+      toast.error("Kalite adı gerekli");
+      return;
+    }
+    setExtraQualities((prev) =>
+      prev.some((q) => q.toLocaleLowerCase("tr-TR") === name.toLocaleLowerCase("tr-TR"))
+        ? prev
+        : [...prev, name],
+    );
+    setDraft((d) => ({ ...d, quality_name: name }));
+    setQuality(name);
+    setNewQualityName("");
+    toast.success(`Kalite eklendi: ${name}`);
+  }
+
+  function addSupplier() {
+    const name = newSupplierName.trim();
+    if (!name) {
+      toast.error("Tedarikçi adı gerekli");
+      return;
+    }
+    if (!isAdminUser) {
+      setExtraSuppliers((prev) => (prev.includes(name) ? prev : [...prev, name]));
+      setDraft((d) => ({ ...d, supplier_name: name }));
+      setSupplier(name);
+      setNewSupplierName("");
+      toast.success(`Firma listesine eklendi: ${name}`);
+      return;
+    }
+    startTransition(async () => {
+      const fd = new FormData();
+      fd.set("name", name);
+      const res: ActionState = await createSupplierAction({}, fd);
+      if (res.error) {
+        toast.error(res.error);
+        return;
+      }
+      setExtraSuppliers((prev) => (prev.includes(name) ? prev : [...prev, name]));
+      setDraft((d) => ({ ...d, supplier_name: name }));
+      setSupplier(name);
+      setNewSupplierName("");
+      toast.success(res.success ?? "Tedarikçi oluşturuldu");
       refresh();
     });
   }
@@ -188,112 +287,249 @@ export function StockTrackingView({ rows, tableMissing, loadError }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-        <h2 className="mb-3 text-sm font-semibold">Yeni stok kalemi</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="space-y-1.5 lg:col-span-2">
-            <Label htmlFor="st-name">Ürün adı</Label>
-            <Input
-              id="st-name"
-              placeholder="Örn. SUNSET 901 HARDAL"
-              value={draft.product_name}
-              onChange={(e) =>
-                setDraft((d) => ({ ...d, product_name: e.target.value }))
-              }
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="st-size">Ebat</Label>
-            <Input
-              id="st-size"
-              placeholder="Örn. 160x230"
-              value={draft.size_label}
-              onChange={(e) =>
-                setDraft((d) => ({ ...d, size_label: e.target.value }))
-              }
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="st-qty">Adet</Label>
-            <Input
-              id="st-qty"
-              type="number"
-              min="0"
-              step="1"
-              value={draft.quantity}
-              onChange={(e) =>
-                setDraft((d) => ({ ...d, quantity: e.target.value }))
-              }
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="st-firm">Firma (opsiyonel)</Label>
-            <Input
-              id="st-firm"
-              placeholder="Tedarikçi"
-              value={draft.supplier_name}
-              onChange={(e) =>
-                setDraft((d) => ({ ...d, supplier_name: e.target.value }))
-              }
-            />
-          </div>
-        </div>
-        <div className="mt-3 flex justify-end">
-          <Button type="button" onClick={addRow} disabled={pending}>
-            <Plus className="size-4" />
-            {pending ? "Kaydediliyor…" : "Kalem ekle"}
-          </Button>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setShowAddForms((v) => !v)}
+        >
+          {showAddForms ? "Formu gizle" : "Tedarikçi / kalite / kalem ekle"}
+        </Button>
+        <p className="text-xs text-muted-foreground">
+          {filtered.length} kalem · {totalQty} adet
+          {rows.length !== filtered.length ? ` · toplam ${rows.length}` : ""}
+        </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          className="max-w-sm"
-          placeholder="Ürün, ebat veya firma ara…"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
+      {showAddForms && (
+        <div className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm">
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="rounded-xl border border-border/70 p-3">
+              <h3 className="mb-2 text-sm font-semibold">Yeni tedarikçi</h3>
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Örn. Caretta"
+                  value={newSupplierName}
+                  onChange={(e) => setNewSupplierName(e.target.value)}
+                />
+                <Button type="button" onClick={addSupplier} disabled={pending}>
+                  Ekle
+                </Button>
+              </div>
+              {!isAdminUser && (
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Yönetici değilseniz firma yalnız bu ekranın listesine eklenir.
+                </p>
+              )}
+            </div>
+            <div className="rounded-xl border border-border/70 p-3">
+              <h3 className="mb-2 text-sm font-semibold">Yeni halı kalitesi</h3>
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Örn. Sunset"
+                  value={newQualityName}
+                  onChange={(e) => setNewQualityName(e.target.value)}
+                />
+                <Button type="button" onClick={addQualityLocal}>
+                  Ekle
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">Yeni stok kalemi</h3>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <div className="space-y-1.5 lg:col-span-2">
+                <Label htmlFor="st-name">Ürün adı</Label>
+                <Input
+                  id="st-name"
+                  placeholder="Örn. Sunset 910 Krem"
+                  value={draft.product_name}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, product_name: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="st-size">Ebat</Label>
+                <Input
+                  id="st-size"
+                  placeholder="160x230"
+                  value={draft.size_label}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, size_label: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="st-qty">Adet</Label>
+                <Input
+                  id="st-qty"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={draft.quantity}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, quantity: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="st-quality">Kalite</Label>
+                <Input
+                  id="st-quality"
+                  list="st-quality-list"
+                  placeholder="Sunset"
+                  value={draft.quality_name}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, quality_name: e.target.value }))
+                  }
+                />
+                <datalist id="st-quality-list">
+                  {qualityOptions.map((q) => (
+                    <option key={q} value={q} />
+                  ))}
+                </datalist>
+              </div>
+              <div className="space-y-1.5 sm:col-span-2 lg:col-span-2">
+                <Label htmlFor="st-firm">Tedarikçi</Label>
+                <select
+                  id="st-firm"
+                  className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
+                  value={draft.supplier_name}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, supplier_name: e.target.value }))
+                  }
+                >
+                  <option value="">—</option>
+                  {supplierOptions.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="mt-3 flex justify-end">
+              <Button type="button" onClick={addRow} disabled={pending}>
+                <Plus className="size-4" />
+                {pending ? "Kaydediliyor…" : "Kalem ekle"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="space-y-2">
+        <div className="relative max-w-lg">
+          <Input
+            placeholder="Ürün, kalite, ebat veya firma ara… (esnek)"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+          {suggestions.length > 0 && (
+            <div className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-xl border border-border bg-card shadow-lg">
+              {suggestions.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className="flex w-full flex-col items-start gap-0.5 border-b border-border/50 px-3 py-2 text-left text-sm last:border-0 hover:bg-muted/50"
+                  onClick={() => {
+                    setFilter(s.product_name);
+                    setQuality(qualityLabel(s.product_name, s.quality_name));
+                    if (s.supplier_name) setSupplier(s.supplier_name);
+                  }}
+                >
+                  <span className="font-medium">{s.product_name}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {qualityLabel(s.product_name, s.quality_name)} ·{" "}
+                    {s.size_label}
+                    {s.supplier_name ? ` · ${s.supplier_name}` : ""}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         <div className="flex flex-wrap gap-1.5">
+          <span className="self-center text-[11px] font-medium text-muted-foreground">
+            Tedarikçi:
+          </span>
           <Button
             type="button"
             size="sm"
-            variant={series === "" ? "default" : "outline"}
-            onClick={() => setSeries("")}
+            variant={supplier === "" ? "default" : "outline"}
+            onClick={() => setSupplier("")}
           >
             Tümü
           </Button>
-          {seriesList.map((s) => (
+          {supplierOptions.map((s) => (
             <Button
               key={s}
               type="button"
               size="sm"
-              variant={series === s ? "default" : "outline"}
-              onClick={() => setSeries(s === series ? "" : s)}
+              variant={supplier === s ? "default" : "outline"}
+              onClick={() => setSupplier(s === supplier ? "" : s)}
             >
               {s}
             </Button>
           ))}
         </div>
-        <p className="ml-auto text-xs text-muted-foreground">
-          {filtered.length} kalem · {totalQty} adet
-          {series ? ` · ${series}` : ""}
-        </p>
+
+        <div className="flex flex-wrap gap-1.5">
+          <span className="self-center text-[11px] font-medium text-muted-foreground">
+            Kalite:
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant={quality === "" ? "default" : "outline"}
+            onClick={() => setQuality("")}
+          >
+            Tümü
+          </Button>
+          {qualityOptions.map((q) => (
+            <Button
+              key={q}
+              type="button"
+              size="sm"
+              variant={
+                quality.toLocaleLowerCase("tr-TR") ===
+                q.toLocaleLowerCase("tr-TR")
+                  ? "default"
+                  : "outline"
+              }
+              onClick={() =>
+                setQuality(
+                  quality.toLocaleLowerCase("tr-TR") ===
+                    q.toLocaleLowerCase("tr-TR")
+                    ? ""
+                    : q,
+                )
+              }
+            >
+              {q}
+            </Button>
+          ))}
+        </div>
       </div>
 
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-border bg-card px-6 py-12 text-center text-sm text-muted-foreground shadow-sm">
-          Stok kalemi yok. Yukarıdan ürün adı, ebat ve adet ekleyin.
+          Eşleşen stok kalemi yok. Filtreyi temizleyin veya kalem ekleyin.
         </div>
       ) : (
         <div className="columns-1 gap-4 md:columns-2 xl:columns-3 2xl:columns-4">
-          {/* Seriye göre bloklar; CSS columns ile yan yana yoğun görünüm */}
-          {groupBySeries(filtered).map((block) => (
+          {groupByQuality(filtered).map((block) => (
             <div
-              key={block.series}
+              key={block.quality}
               className="mb-4 break-inside-avoid overflow-hidden rounded-xl border border-border bg-card shadow-sm"
             >
               <div className="bg-cyan-500 px-3 py-1.5 text-xs font-bold tracking-wide text-white">
-                {block.series}
+                {block.quality}
                 <span className="ml-2 font-normal opacity-90">
                   {block.items.length} kalem
                 </span>
@@ -313,7 +549,10 @@ export function StockTrackingView({ rows, tableMissing, loadError }: Props) {
                       key={row.id}
                       className="border-b border-border/60 last:border-0 hover:bg-muted/30"
                     >
-                      <td className="max-w-[9rem] truncate px-2 py-1 font-medium" title={row.product_name}>
+                      <td
+                        className="max-w-[9rem] truncate px-2 py-1 font-medium"
+                        title={row.product_name}
+                      >
                         {row.product_name}
                         {row.supplier_name && (
                           <span className="mt-0.5 block truncate text-[10px] font-normal text-muted-foreground">
@@ -395,18 +634,18 @@ export function StockTrackingView({ rows, tableMissing, loadError }: Props) {
   );
 }
 
-function groupBySeries(items: StockTrackingItem[]) {
+function groupByQuality(items: StockTrackingItem[]) {
   const map = new Map<string, StockTrackingItem[]>();
   for (const item of items) {
-    const key = seriesKey(item.product_name) || "DİĞER";
+    const key = qualityLabel(item.product_name, item.quality_name);
     const list = map.get(key) ?? [];
     list.push(item);
     map.set(key, list);
   }
   return [...map.entries()]
     .sort((a, b) => a[0].localeCompare(b[0], "tr"))
-    .map(([series, list]) => ({
-      series,
+    .map(([quality, list]) => ({
+      quality,
       items: list.sort((a, b) => {
         const n = a.product_name.localeCompare(b.product_name, "tr");
         if (n !== 0) return n;

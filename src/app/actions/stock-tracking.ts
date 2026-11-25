@@ -13,6 +13,7 @@ const upsertSchema = z.object({
   size_label: z.string().trim().min(1, "Ebat gerekli").max(80),
   quantity: z.coerce.number().int().min(0, "Adet 0 veya daha büyük olmalı"),
   supplier_name: z.string().trim().max(120).optional().nullable(),
+  quality_name: z.string().trim().max(120).optional().nullable(),
   note: z.string().trim().max(500).optional().nullable(),
 });
 
@@ -32,6 +33,7 @@ export async function saveStockTrackingAction(
   if (!profile || !canAccessPanel(profile) || !isSupabaseConfigured()) {
     return { error: "Bu işlem için yetkiniz yok." };
   }
+  const userId = profile.id;
 
   const parsed = upsertSchema.safeParse(input);
   if (!parsed.success) {
@@ -39,44 +41,55 @@ export async function saveStockTrackingAction(
   }
 
   const data = parsed.data;
-  const row = {
+  const row: Record<string, unknown> = {
     product_name: data.product_name.trim(),
     size_label: data.size_label.trim(),
     quantity: data.quantity,
     supplier_name: emptyToNull(data.supplier_name),
+    quality_name: emptyToNull(data.quality_name),
     note: emptyToNull(data.note),
   };
 
   const { createClient } = await import("@/lib/supabase/server");
   const supabase = await createClient();
 
-  if (data.id) {
-    const { error } = await supabase
-      .from("stock_tracking")
-      .update(row)
-      .eq("id", data.id);
-    if (error) {
-      if (/unique|duplicate/i.test(error.message ?? "")) {
-        return { error: "Bu ürün + ebat zaten kayıtlı." };
-      }
-      return { error: error.message || "Güncellenemedi." };
+  async function write(
+    mode: "update" | "insert",
+    payload: Record<string, unknown>,
+  ) {
+    if (mode === "update") {
+      return supabase
+        .from("stock_tracking")
+        .update(payload)
+        .eq("id", data.id!);
     }
-    revalidate();
-    return { success: "Stok kalemi güncellendi." };
+    return supabase.from("stock_tracking").insert({
+      ...payload,
+      created_by: userId,
+    });
   }
 
-  const { error } = await supabase.from("stock_tracking").insert({
-    ...row,
-    created_by: profile.id,
-  });
+  let { error } = await write(data.id ? "update" : "insert", row);
+  // Canlı DB’de quality_name kolonu yoksa sade kayda düş
+  if (error && /quality_name/i.test(error.message ?? "")) {
+    const withoutQuality = { ...row };
+    delete withoutQuality.quality_name;
+    ({ error } = await write(data.id ? "update" : "insert", withoutQuality));
+  }
   if (error) {
     if (/unique|duplicate/i.test(error.message ?? "")) {
       return { error: "Bu ürün + ebat zaten kayıtlı." };
     }
-    return { error: error.message || "Kayıt eklenemedi." };
+    return {
+      error:
+        error.message ||
+        (data.id ? "Güncellenemedi." : "Kayıt eklenemedi."),
+    };
   }
   revalidate();
-  return { success: "Stok kalemi eklendi." };
+  return {
+    success: data.id ? "Stok kalemi güncellendi." : "Stok kalemi eklendi.",
+  };
 }
 
 export async function setStockTrackingQtyAction(input: {

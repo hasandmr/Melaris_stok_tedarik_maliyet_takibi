@@ -58,6 +58,7 @@ export async function createSupplierAction(
   revalidatePath("/tedarikciler");
   revalidatePath("/katalog");
   revalidatePath("/satin-alma");
+  revalidatePath("/stok-takibi");
   revalidatePath("/dashboard");
   return { success: "Tedarikçi eklendi." };
 }

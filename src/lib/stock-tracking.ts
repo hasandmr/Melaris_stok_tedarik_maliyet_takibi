@@ -19,8 +19,9 @@ function isMissingTable(error: { message?: string; code?: string }) {
   );
 }
 
+/** Supabase varsayılan 1000 satır sınırını aşmak için sayfalı çeker. */
 export async function listStockTracking(
-  limit = 5000,
+  limit = 10000,
 ): Promise<StockTrackingListResult> {
   if (!isSupabaseConfigured()) {
     return { rows: [], tableMissing: false };
@@ -28,21 +29,30 @@ export async function listStockTracking(
 
   const { createClient } = await import("@/lib/supabase/server");
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("stock_tracking")
-    .select("*")
-    .order("sort_order", { ascending: true })
-    .order("product_name", { ascending: true })
-    .order("size_label", { ascending: true })
-    .limit(limit);
+  const pageSize = 1000;
+  const rows: StockTrackingItem[] = [];
 
-  if (error) {
-    return {
-      rows: [],
-      tableMissing: isMissingTable(error),
-      error: isMissingTable(error) ? undefined : error.message,
-    };
+  for (let from = 0; from < limit; from += pageSize) {
+    const to = Math.min(from + pageSize - 1, limit - 1);
+    const { data, error } = await supabase
+      .from("stock_tracking")
+      .select("*")
+      .order("sort_order", { ascending: true })
+      .order("product_name", { ascending: true })
+      .order("size_label", { ascending: true })
+      .range(from, to);
+
+    if (error) {
+      return {
+        rows: [],
+        tableMissing: isMissingTable(error),
+        error: isMissingTable(error) ? undefined : error.message,
+      };
+    }
+    const chunk = (data as StockTrackingItem[]) ?? [];
+    rows.push(...chunk);
+    if (chunk.length < pageSize) break;
   }
 
-  return { rows: (data as StockTrackingItem[]) ?? [], tableMissing: false };
+  return { rows, tableMissing: false };
 }

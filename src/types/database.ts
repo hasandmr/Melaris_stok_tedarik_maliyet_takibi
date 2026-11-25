@@ -146,6 +146,7 @@ export type StockTrackingItem = {
   size_label: string;
   quantity: number;
   supplier_name: string | null;
+  quality_name: string | null;
   note: string | null;
   sort_order: number;
   created_by: string | null;
