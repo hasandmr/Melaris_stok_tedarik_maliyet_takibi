@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { isSupabaseConfigured } from "@/lib/env";
+import { allowRateLimit } from "@/lib/rate-limit";
 
 const loginSchema = z.object({
   email: z.string().email("Geçerli bir e-posta girin"),
@@ -46,12 +47,18 @@ export async function loginAction(
       };
     }
 
-    const { email, password } = parsed.data;
+    const email = parsed.data.email.trim().toLowerCase();
+    if (!allowRateLimit(`login:${email}`, 8, 15 * 60_000)) {
+      return {
+        error: "Çok fazla deneme. 15 dakika sonra tekrar deneyin.",
+      };
+    }
+
     const { createClient } = await import("@/lib/supabase/server");
     const supabase = await createClient();
     const { error } = await supabase.auth.signInWithPassword({
       email,
-      password,
+      password: parsed.data.password,
     });
     if (error) {
       return { error: "E-posta veya şifre hatalı." };
@@ -62,6 +69,10 @@ export async function loginAction(
   }
 }
 
+/**
+ * Açık kayıt: yalnızca anon istemci signUp.
+ * Service-role / admin.createUser kullanılmaz; profil trigger ile pending gelir.
+ */
 export async function registerAction(
   _prev: AuthState,
   formData: FormData,
@@ -83,22 +94,28 @@ export async function registerAction(
       };
     }
 
-    const { fullName, email, password } = parsed.data;
-    const normalizedEmail = email.trim().toLowerCase();
+    const fullName = parsed.data.fullName.trim();
+    const email = parsed.data.email.trim().toLowerCase();
+    const password = parsed.data.password;
 
-    const { createAdminClient } = await import("@/lib/supabase/admin");
-    const admin = createAdminClient();
+    if (!allowRateLimit(`register:${email}`, 3, 60 * 60_000)) {
+      return {
+        error: "Bu e-posta için çok fazla başvuru. Daha sonra tekrar deneyin.",
+      };
+    }
 
-    const { data: created, error: createError } =
-      await admin.auth.admin.createUser({
-        email: normalizedEmail,
-        password,
-        email_confirm: true,
-        user_metadata: { full_name: fullName },
-      });
+    const { createClient } = await import("@/lib/supabase/server");
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: { full_name: fullName },
+      },
+    });
 
-    if (createError || !created.user) {
-      const msg = (createError?.message ?? "").toLowerCase();
+    if (error) {
+      const msg = (error.message ?? "").toLowerCase();
       if (
         msg.includes("already") ||
         msg.includes("registered") ||
@@ -108,8 +125,10 @@ export async function registerAction(
           error: "Bu e-posta ile kayıt zaten var. Giriş yapmayı deneyin.",
         };
       }
-      if (msg.includes("invalid") && msg.includes("email")) {
-        return { error: "Geçerli bir e-posta adresi girin." };
+      if (msg.includes("rate") || msg.includes("limit")) {
+        return {
+          error: "Çok fazla deneme. Lütfen daha sonra tekrar deneyin.",
+        };
       }
       return {
         error:
@@ -117,38 +136,18 @@ export async function registerAction(
       };
     }
 
-    const { error: profileError } = await admin.from("profiles").upsert({
-      id: created.user.id,
-      full_name: fullName.trim(),
-      email: normalizedEmail,
-      role: "user",
-      status: "pending",
-      is_active: true,
-    });
-
-    if (profileError) {
+    // Oturum açıldıysa (e-posta onayı kapalıysa) onay beklemeye yönlendir
+    if (data.session) {
       return {
-        error: "Hesap oluştu ancak profil yazılamadı. Yöneticiye bildirin.",
-      };
-    }
-
-    const { createClient } = await import("@/lib/supabase/server");
-    const supabase = await createClient();
-    const { error: signInError } = await supabase.auth.signInWithPassword({
-      email: normalizedEmail,
-      password,
-    });
-    if (signInError) {
-      return {
-        success:
-          "Başvurunuz alındı. Giriş yapıp onay durumunu kontrol edebilirsiniz.",
-        redirectTo: "/giris",
+        success: "Başvurunuz alındı. Yönetici onayı bekleniyor.",
+        redirectTo: "/onay-bekleniyor",
       };
     }
 
     return {
-      success: "Başvurunuz alındı. Yönetici onayı bekleniyor.",
-      redirectTo: "/onay-bekleniyor",
+      success:
+        "Başvurunuz alındı. E-posta doğrulaması gerekiyorsa gelen kutunuzu kontrol edin; ardından giriş yapıp onay durumunu görün.",
+      redirectTo: "/giris",
     };
   } catch {
     return {

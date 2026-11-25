@@ -63,8 +63,8 @@ export function RegisterForm() {
         {pending ? "Gönderiliyor…" : "Başvuru gönder"}
       </Button>
       <p className="text-sm text-muted-foreground">
-        Başvuru onay bekler; yönetici yetkisi otomatik verilmez. Tercihen
-        yöneticinin sizi davet etmesini isteyin.
+        Başvuru yönetici onayı bekler; otomatik yönetici yetkisi verilmez.
+        Mümkünse yöneticiden davet isteyin.
       </p>
       <p className="text-center text-sm text-muted-foreground">
         Zaten hesabınız var mı?{" "}
