@@ -11,7 +11,7 @@ export default function SepetPage() {
 
   useEffect(() => {
     openCart();
-    router.replace("/katalog");
+    router.replace("/satin-alma");
   }, [openCart, router]);
 
   return (

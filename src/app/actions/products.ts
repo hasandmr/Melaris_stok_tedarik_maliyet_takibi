@@ -81,6 +81,8 @@ export async function createProductAction(
   });
 
   revalidatePath("/urunler");
+  revalidatePath("/katalog");
+  revalidatePath("/satin-alma");
   revalidatePath("/dashboard");
   return { success: "Ürün eklendi." };
 }
@@ -153,6 +155,8 @@ export async function updateProductAction(
   });
 
   revalidatePath("/urunler");
+  revalidatePath("/katalog");
+  revalidatePath("/satin-alma");
   return { success: "Ürün güncellendi." };
 }
 

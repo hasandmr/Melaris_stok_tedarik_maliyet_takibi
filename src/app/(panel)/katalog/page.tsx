@@ -1,30 +1,17 @@
-import { listProducts } from "@/lib/products";
-import { listAllSuppliers } from "@/lib/suppliers";
-import { CatalogView } from "@/components/catalog/catalog-view";
+import { getCurrentProfile, isAdmin } from "@/lib/auth";
+import { getSupplierProductCounts } from "@/lib/panel-stats";
+import { KatalogSupplierHub } from "@/components/catalog/katalog-supplier-hub";
 
-export default async function KatalogPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ supplier?: string; q?: string }>;
-}) {
-  const params = await searchParams;
-  const supplierId = params.supplier ?? "";
-  const [products, suppliers] = await Promise.all([
-    listProducts({
-      activeOnly: true,
-      supplierId: supplierId || undefined,
-      q: params.q,
-    }),
-    listAllSuppliers(),
+export default async function KatalogPage() {
+  const [profile, suppliers] = await Promise.all([
+    getCurrentProfile(),
+    getSupplierProductCounts(),
   ]);
-  const supplierName =
-    suppliers.find((s) => s.id === supplierId)?.name ?? null;
 
   return (
-    <CatalogView
-      products={products}
-      supplierName={supplierName}
-      supplierId={supplierId || null}
+    <KatalogSupplierHub
+      suppliers={suppliers}
+      isAdminUser={isAdmin(profile)}
     />
   );
 }

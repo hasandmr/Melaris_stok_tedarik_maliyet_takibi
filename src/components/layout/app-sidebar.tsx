@@ -37,8 +37,6 @@ const mainNav = [
 const opsNav = [
   { href: "/stok", label: "Stok hareketleri", icon: Warehouse },
   { href: "/raporlar", label: "Raporlar", icon: ClipboardList },
-  { href: "/tedarikciler", label: "Tedarikçiler", icon: Truck },
-  { href: "/urunler", label: "Ürün yönetimi", icon: Package },
 ];
 
 const adminNav = [

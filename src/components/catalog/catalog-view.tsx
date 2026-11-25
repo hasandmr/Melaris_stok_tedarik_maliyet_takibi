@@ -50,11 +50,18 @@ export function CatalogView({
   products,
   supplierName,
   supplierId,
+  mode = "purchase",
+  backHref = "/satin-alma",
+  backLabel = "← Tedarikçiler",
 }: {
   products: ProductWithSupplier[];
   supplierName: string | null;
   supplierId: string | null;
+  mode?: "purchase" | "browse";
+  backHref?: string;
+  backLabel?: string;
 }) {
+  void mode;
   const { addItem, setQty, qtyOf, count, openCart } = useCart();
   const [q, setQ] = useState("");
   const [stockFilter, setStockFilter] = useState<"all" | "in" | "out">("all");
@@ -99,13 +106,13 @@ export function CatalogView({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <Link
-            href="/satin-alma"
+            href={backHref}
             className="text-sm text-[var(--melaris-brand-dark)] underline-offset-4 hover:underline"
           >
-            ← Tedarikçiler
+            {backLabel}
           </Link>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            Ürün Kataloğu
+            Satın Alma
           </h1>
           <p className="text-sm text-muted-foreground">
             {filtered.length} ürün listeleniyor

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useTransition } from "react";
+import { useActionState, useMemo, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { Supplier } from "@/types/database";
 import type { ProductWithSupplier } from "@/lib/products";
@@ -11,6 +11,7 @@ import {
   updateQualityUnitPriceAction,
   type ActionState,
 } from "@/app/actions/products";
+import { matchesFlexibleSearch } from "@/lib/search";
 import { formatMoneyTRY, formatNumberTR } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,12 +43,17 @@ export function ProductsManager({
   isAdminUser,
   initialQuery,
   initialSupplierId,
+  lockSupplier = false,
+  manageTitle,
 }: {
   products: ProductWithSupplier[];
   suppliers: Supplier[];
   isAdminUser: boolean;
   initialQuery: string;
   initialSupplierId: string;
+  /** Tedarikçi sabit (katalog/[id] sayfası) */
+  lockSupplier?: boolean;
+  manageTitle?: string;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -65,6 +71,7 @@ export function ProductsManager({
   );
   const [editing, setEditing] = useState<ProductWithSupplier | null>(null);
   const [pending, startTransition] = useTransition();
+  const [localQ, setLocalQ] = useState(initialQuery);
 
   const qualityCounts = (() => {
     const map = new Map<string, { count: number; unit: number | null }>();
@@ -81,9 +88,25 @@ export function ProductsManager({
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0], "tr"));
   })();
 
+  const visible = useMemo(
+    () =>
+      products.filter((p) =>
+        matchesFlexibleSearch(localQ, p.name, p.quality_name, p.size_label),
+      ),
+    [products, localQ],
+  );
+
   function applyFilters(formData: FormData) {
-    const params = new URLSearchParams(searchParams.toString());
     const q = String(formData.get("q") || "").trim();
+    setLocalQ(q);
+    if (lockSupplier && initialSupplierId) {
+      const params = new URLSearchParams();
+      if (q) params.set("q", q);
+      const qs = params.toString();
+      router.push(`/katalog/${initialSupplierId}${qs ? `?${qs}` : ""}`);
+      return;
+    }
+    const params = new URLSearchParams(searchParams.toString());
     const supplierId = String(formData.get("supplier_id") || "");
     if (q) params.set("q", q);
     else params.delete("q");
@@ -94,6 +117,10 @@ export function ProductsManager({
 
   return (
     <div className="space-y-6">
+      {manageTitle && (
+        <p className="text-sm font-medium text-muted-foreground">{manageTitle}</p>
+      )}
+
       {isAdminUser && qualityCounts.length > 0 && (
         <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
           <h2 className="text-sm font-semibold">Kalite bazlı fiyat güncelle</h2>
@@ -133,9 +160,9 @@ export function ProductsManager({
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="unit_price_per_m2">Yeni birim fiyat (m²)</Label>
+              <Label htmlFor="unit_price_per_m2_bulk">Yeni birim fiyat (m²)</Label>
               <Input
-                id="unit_price_per_m2"
+                id="unit_price_per_m2_bulk"
                 name="unit_price_per_m2"
                 type="number"
                 min={0}
@@ -163,25 +190,27 @@ export function ProductsManager({
             id="q"
             name="q"
             defaultValue={initialQuery}
-            placeholder="Örn. E104, bej, 80x300"
+            placeholder="Örn. mutfak antrasit 100x"
           />
         </div>
-        <div className="space-y-1.5 sm:w-56">
-          <Label htmlFor="supplier_id">Tedarikçi</Label>
-          <select
-            id="supplier_id"
-            name="supplier_id"
-            defaultValue={initialSupplierId}
-            className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
-          >
-            <option value="">Tümü</option>
-            {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!lockSupplier && (
+          <div className="space-y-1.5 sm:w-56">
+            <Label htmlFor="supplier_id">Tedarikçi</Label>
+            <select
+              id="supplier_id"
+              name="supplier_id"
+              defaultValue={initialSupplierId}
+              className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
+            >
+              <option value="">Tümü</option>
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <Button type="submit" variant="outline">
           Filtrele
         </Button>
@@ -189,7 +218,7 @@ export function ProductsManager({
 
       {isAdminUser && (
         <div className="rounded-xl border border-border bg-card p-4">
-          <h2 className="mb-3 text-sm font-medium">Yeni ürün</h2>
+          <h2 className="mb-3 text-sm font-medium">Yeni ürün ekle</h2>
           {createState.error && (
             <Alert variant="destructive" className="mb-3">
               <AlertDescription>{createState.error}</AlertDescription>
@@ -205,27 +234,31 @@ export function ProductsManager({
               <Label htmlFor="name">Stok kodu / ürün adı</Label>
               <Input id="name" name="name" required placeholder="E104_bej_80X300" />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="supplier_id_new">Tedarikçi</Label>
-              <select
-                id="supplier_id_new"
-                name="supplier_id"
-                required
-                className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
-                defaultValue=""
-              >
-                <option value="" disabled>
-                  Seçin
-                </option>
-                {suppliers
-                  .filter((s) => s.is_active)
-                  .map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-              </select>
-            </div>
+            {lockSupplier ? (
+              <input type="hidden" name="supplier_id" value={initialSupplierId} />
+            ) : (
+              <div className="space-y-1.5">
+                <Label htmlFor="supplier_id_new">Tedarikçi</Label>
+                <select
+                  id="supplier_id_new"
+                  name="supplier_id"
+                  required
+                  className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
+                  defaultValue=""
+                >
+                  <option value="" disabled>
+                    Seçin
+                  </option>
+                  {suppliers
+                    .filter((s) => s.is_active)
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label htmlFor="purchase_price">Alış (Total Fiyat ₺)</Label>
               <Input
@@ -273,7 +306,7 @@ export function ProductsManager({
           <TableHeader>
             <TableRow>
               <TableHead>Stok kodu</TableHead>
-              <TableHead>Tedarikçi</TableHead>
+              {!lockSupplier && <TableHead>Tedarikçi</TableHead>}
               <TableHead>Kalite</TableHead>
               <TableHead className="text-right">Alış ₺</TableHead>
               <TableHead className="text-right">Stok</TableHead>
@@ -282,14 +315,14 @@ export function ProductsManager({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {products.length === 0 ? (
+            {visible.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-muted-foreground">
                   Ürün bulunamadı.
                 </TableCell>
               </TableRow>
             ) : (
-              products.map((p) => (
+              visible.map((p) => (
                 <TableRow key={p.id}>
                   <TableCell className="max-w-[240px] font-medium">
                     <div className="truncate" title={p.name}>
@@ -304,10 +337,19 @@ export function ProductsManager({
                       </div>
                     )}
                   </TableCell>
-                  <TableCell>{p.suppliers?.name ?? "—"}</TableCell>
+                  {!lockSupplier && (
+                    <TableCell>{p.suppliers?.name ?? "—"}</TableCell>
+                  )}
                   <TableCell>{p.quality_name ?? "—"}</TableCell>
                   <TableCell className="text-right">
-                    {formatMoneyTRY(Number(p.purchase_price))}
+                    <div className="tabular-nums">
+                      {formatMoneyTRY(Number(p.purchase_price))}
+                    </div>
+                    {p.unit_price_per_m2 != null && (
+                      <div className="text-xs text-muted-foreground">
+                        {formatMoneyTRY(Number(p.unit_price_per_m2))}/m²
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell className="text-right">
                     {formatNumberTR(Number(p.stock_qty), 3)}
@@ -326,7 +368,7 @@ export function ProductsManager({
                         <DialogTrigger
                           render={<Button variant="outline" size="sm" />}
                         >
-                          Düzenle
+                          Fiyat / Düzenle
                         </DialogTrigger>
                         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
                           <DialogHeader>
@@ -421,7 +463,7 @@ export function ProductsManager({
                           })
                         }
                       >
-                        {p.is_active ? "Pasife al" : "Aktifleştir"}
+                        {p.is_active ? "Sil" : "Geri al"}
                       </Button>
                     </TableCell>
                   )}
