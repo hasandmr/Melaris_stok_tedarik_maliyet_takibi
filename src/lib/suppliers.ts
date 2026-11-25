@@ -11,8 +11,23 @@ export async function listSuppliers(options?: {
   includeInactive?: boolean;
 }): Promise<Supplier[]> {
   if (!isSupabaseConfigured()) return [];
-  const rows = await getCachedSuppliers(Boolean(options?.includeInactive));
-  return rows as Supplier[];
+  const includeInactive = Boolean(options?.includeInactive);
+  try {
+    const rows = await getCachedSuppliers(includeInactive);
+    if (rows.length > 0) return rows as Supplier[];
+  } catch {
+    /* canlı yedek */
+  }
+
+  const { createClient } = await import("@/lib/supabase/server");
+  const supabase = await createClient();
+  let q = supabase
+    .from("suppliers")
+    .select("id, name, notes, is_active, created_by, created_at, updated_at")
+    .order("name");
+  if (!includeInactive) q = q.eq("is_active", true);
+  const { data } = await q;
+  return (data as Supplier[]) ?? [];
 }
 
 export async function listAllSuppliers(): Promise<Supplier[]> {

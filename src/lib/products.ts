@@ -9,21 +9,10 @@ export type ProductWithSupplier = Product & {
   suppliers?: { id: string; name: string } | null;
 };
 
-export async function listProducts(options?: {
-  q?: string;
+async function fetchProductsLive(options?: {
   supplierId?: string;
   activeOnly?: boolean;
 }): Promise<ProductWithSupplier[]> {
-  if (!isSupabaseConfigured()) return [];
-
-  if (options?.activeOnly) {
-    const rows = options.supplierId
-      ? await getCachedProductsBySupplier(options.supplierId)
-      : await getCachedActiveProducts();
-    return rows as unknown as ProductWithSupplier[];
-  }
-
-  // Pasifler dahil (katalog yönetim); sayfalı canlı çekim
   const { createClient } = await import("@/lib/supabase/server");
   const supabase = await createClient();
   const pageSize = 1000;
@@ -36,15 +25,42 @@ export async function listProducts(options?: {
       )
       .order("name")
       .range(from, from + pageSize - 1);
-    if (options?.supplierId) {
-      query = query.eq("supplier_id", options.supplierId);
-    }
+    if (options?.activeOnly) query = query.eq("is_active", true);
+    if (options?.supplierId) query = query.eq("supplier_id", options.supplierId);
     const { data, error } = await query;
     if (error || !data?.length) break;
     rows.push(...(data as unknown as ProductWithSupplier[]));
     if (data.length < pageSize) break;
   }
   return rows;
+}
+
+export async function listProducts(options?: {
+  q?: string;
+  supplierId?: string;
+  activeOnly?: boolean;
+}): Promise<ProductWithSupplier[]> {
+  if (!isSupabaseConfigured()) return [];
+
+  if (options?.activeOnly) {
+    try {
+      const rows = options.supplierId
+        ? await getCachedProductsBySupplier(options.supplierId)
+        : await getCachedActiveProducts();
+      if (rows.length > 0) return rows as unknown as ProductWithSupplier[];
+    } catch {
+      /* canlı yedek */
+    }
+    return fetchProductsLive({
+      activeOnly: true,
+      supplierId: options.supplierId,
+    });
+  }
+
+  return fetchProductsLive({
+    activeOnly: false,
+    supplierId: options?.supplierId,
+  });
 }
 
 export async function getProductCount(): Promise<number> {

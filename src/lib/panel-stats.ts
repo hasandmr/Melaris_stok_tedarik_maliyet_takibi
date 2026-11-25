@@ -156,7 +156,36 @@ export async function getSupplierProductCounts(): Promise<
   Array<{ id: string; name: string; count: number; is_active: boolean }>
 > {
   try {
-    return await getCachedSupplierProductCounts();
+    const cached = await getCachedSupplierProductCounts();
+    if (cached.length > 0) return cached;
+  } catch {
+    /* canlı yedek */
+  }
+
+  if (!isSupabaseConfigured()) return [];
+  try {
+    const { createClient } = await import("@/lib/supabase/server");
+    const supabase = await createClient();
+    const { data: suppliers } = await supabase
+      .from("suppliers")
+      .select("id, name, is_active")
+      .order("name");
+    const { data: products } = await supabase
+      .from("products")
+      .select("supplier_id")
+      .eq("is_active", true)
+      .limit(10000);
+    const counts = new Map<string, number>();
+    for (const p of products ?? []) {
+      const id = p.supplier_id as string;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return (suppliers ?? []).map((s) => ({
+      id: s.id as string,
+      name: s.name as string,
+      is_active: Boolean(s.is_active),
+      count: counts.get(s.id as string) ?? 0,
+    }));
   } catch {
     return [];
   }
