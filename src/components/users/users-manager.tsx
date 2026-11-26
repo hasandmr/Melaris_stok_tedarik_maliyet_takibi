@@ -45,9 +45,10 @@ export function UsersManager({
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-border bg-card p-4">
-        <h2 className="mb-1 text-sm font-medium">Kullanıcı davet et / oluştur</h2>
+        <h2 className="mb-1 text-sm font-medium">Kullanıcı / yönetici oluştur</h2>
         <p className="mb-3 text-sm text-muted-foreground">
-          Tercihen buradan ekleyin. Açık kayıt başvurusu varsa onay bekler.
+          Siteye açık kayıt yok; tüm hesaplar buradan oluşturulur. Geçici şifreyi
+          kullanıcıya iletin.
         </p>
         {inviteError && (
           <Alert variant="destructive" className="mb-3">

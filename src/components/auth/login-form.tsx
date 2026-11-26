@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState, useEffect } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { loginAction, type AuthState } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
@@ -54,13 +53,7 @@ export function LoginForm() {
         {pending ? "Giriş yapılıyor…" : "Giriş yap"}
       </Button>
       <p className="text-center text-sm text-muted-foreground">
-        Hesabınız yok mu?{" "}
-        <Link
-          href="/kayit"
-          className="text-primary underline-offset-4 hover:underline"
-        >
-          Kayıt olun
-        </Link>
+        Hesap yalnızca yönetici tarafından oluşturulur.
       </p>
     </form>
   );

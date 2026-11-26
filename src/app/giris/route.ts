@@ -54,7 +54,7 @@ function page(error?: string) {
         <input id="password" name="password" type="password" autocomplete="current-password" minlength="8" required/>
         <button type="submit">Giriş yap</button>
       </form>
-      <p class="foot">Hesabınız yok mu? <a href="/kayit">Kayıt olun</a></p>
+      <p class="foot">Hesap yalnızca yönetici tarafından oluşturulur.</p>
     </div>
   </div>
 </body>

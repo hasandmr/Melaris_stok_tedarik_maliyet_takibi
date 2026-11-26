@@ -14,7 +14,7 @@ export default async function KullanicilarPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Kullanıcılar</h1>
         <p className="text-sm text-muted-foreground">
-          Davet, onay/red, yönetici yetkisi, pasife alma ve silme.
+          Tüm hesaplar buradan oluşturulur · rol, onay, pasife alma ve silme.
         </p>
       </div>
       <UsersManager users={users} currentUserId={profile!.id} />
