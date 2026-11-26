@@ -13,7 +13,8 @@ const TILE = [
 export type SupplierTile = {
   id: string;
   name: string;
-  count: number;
+  /** Verilirse alt satırda gösterilir; Satın Alma’da bilinçli olarak yok. */
+  count?: number;
   is_active: boolean;
 };
 
@@ -43,7 +44,9 @@ export function SupplierPicker({
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-lg font-semibold">{s.name}</p>
-            <p className="text-sm text-muted-foreground">{s.count} ürün</p>
+            {s.count != null && (
+              <p className="text-sm text-muted-foreground">{s.count} ürün</p>
+            )}
           </div>
           <ChevronRight className="size-5 text-muted-foreground group-hover:text-[var(--melaris-brand)]" />
         </Link>

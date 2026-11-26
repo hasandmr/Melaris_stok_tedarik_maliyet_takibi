@@ -112,11 +112,13 @@ export function CatalogView({
             {backLabel}
           </Link>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            Satın Alma
+            {supplierName ?? (mode === "browse" ? "Ürün Kataloğu" : "Satın Alma")}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {filtered.length} ürün listeleniyor
-            {supplierName ? ` · ${supplierName}` : ""}
+            Toplam {products.length} ürün
+            {q || qualities || stockFilter !== "all"
+              ? ` · ${filtered.length} gösteriliyor`
+              : ""}
           </p>
         </div>
         <div className="flex gap-2">

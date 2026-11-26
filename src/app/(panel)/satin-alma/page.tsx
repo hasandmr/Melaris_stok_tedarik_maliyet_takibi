@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { getSupplierProductCounts } from "@/lib/panel-stats";
+import { listSuppliers } from "@/lib/suppliers";
 import { SupplierPicker } from "@/components/catalog/supplier-picker";
 
 export default async function SatinAlmaPage() {
-  const suppliers = await getSupplierProductCounts();
+  // Sadece isimler — ürün sayısı listede yok (ağır sayım yok, sayfa hızlı kalır)
+  const suppliers = await listSuppliers({ includeInactive: false });
 
   return (
     <div className="space-y-6">
@@ -15,10 +16,7 @@ export default async function SatinAlmaPage() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-        <p>
-          {suppliers.filter((s) => s.is_active).length} tedarikçi · sepete ekleyip
-          sipariş verin
-        </p>
+        <p>{suppliers.length} tedarikçi · sepete ekleyip sipariş verin</p>
         <Link
           href="/siparislerim"
           className="text-[var(--melaris-brand-dark)] underline-offset-4 hover:underline"
@@ -28,7 +26,11 @@ export default async function SatinAlmaPage() {
       </div>
 
       <SupplierPicker
-        suppliers={suppliers}
+        suppliers={suppliers.map((s) => ({
+          id: s.id,
+          name: s.name,
+          is_active: s.is_active,
+        }))}
         hrefFor={(id) => `/satin-alma/${id}`}
         emptyHint="Aktif tedarikçi yok. Ürün Kataloğu’ndan tedarikçi ekleyin."
       />
