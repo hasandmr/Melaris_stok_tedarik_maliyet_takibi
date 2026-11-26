@@ -117,6 +117,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
 export function useCart() {
   const ctx = useContext(CartContext);
-  if (!ctx) throw new Error("useCart CartProvider içinde kullanılmalı");
+  if (!ctx) {
+    return {
+      items: [],
+      count: 0,
+      total: 0,
+      open: false,
+      setOpen: () => {},
+      openCart: () => {},
+      addItem: () => {},
+      setQty: () => {},
+      removeItem: () => {},
+      clear: () => {},
+      qtyOf: () => 0,
+    } as CartContextValue;
+  }
   return ctx;
 }

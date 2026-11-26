@@ -7,6 +7,14 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const detail = [
+    error?.name,
+    error?.message,
+    error?.digest ? `digest=${error.digest}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <html lang="tr">
       <body
@@ -21,12 +29,26 @@ export default function GlobalError({
         <p style={{ color: "#666", marginBottom: 8 }}>
           Sayfa yüklenirken sunucu hatası alındı.
         </p>
-        {error?.digest ? (
-          <p style={{ color: "#999", fontSize: 12, marginBottom: 16 }}>
-            Kod: {error.digest}
-          </p>
-        ) : null}
-        <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+        <p
+          style={{
+            color: "#444",
+            fontSize: 12,
+            marginBottom: 16,
+            wordBreak: "break-word",
+            maxWidth: 480,
+            marginInline: "auto",
+          }}
+        >
+          {detail || "Bilinmeyen hata"}
+        </p>
+        <div
+          style={{
+            display: "flex",
+            gap: 8,
+            justifyContent: "center",
+            flexWrap: "wrap",
+          }}
+        >
           <button
             type="button"
             onClick={() => reset()}
@@ -53,6 +75,19 @@ export default function GlobalError({
             }}
           >
             Oturumu temizle
+          </a>
+          <a
+            href="/giris"
+            style={{
+              padding: "8px 16px",
+              borderRadius: 8,
+              border: "1px solid #ccc",
+              background: "#fff",
+              color: "#333",
+              textDecoration: "none",
+            }}
+          >
+            Giriş sayfası
           </a>
         </div>
       </body>

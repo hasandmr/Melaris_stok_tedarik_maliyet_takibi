@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -85,13 +84,13 @@ export function AppSidebar({ profile }: { profile: Profile }) {
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex flex-col gap-1 border-b border-sidebar-border px-4 py-4">
-        <Image
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
           src="/melaris-logo.png"
           alt="Melaris Halı"
           width={150}
           height={48}
           className="h-10 w-auto brightness-110"
-          priority
         />
         <p className="text-[10px] font-medium tracking-wide text-sidebar-foreground/60 uppercase">
           {isAdminUser ? "Yönetici paneli" : "Kullanıcı paneli"}

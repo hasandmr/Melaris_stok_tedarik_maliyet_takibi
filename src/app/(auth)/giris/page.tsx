@@ -1,16 +1,7 @@
-import { redirect } from "next/navigation";
-import { canAccessPanel, getCurrentProfile } from "@/lib/auth";
 import { LoginForm } from "@/components/auth/login-form";
 
-export default async function GirisPage() {
-  try {
-    const profile = await getCurrentProfile();
-    if (profile && canAccessPanel(profile)) redirect("/dashboard");
-    if (profile && !canAccessPanel(profile)) redirect("/onay-bekleniyor");
-  } catch {
-    /* giriş formunu göster */
-  }
-
+/** Sunucu profil sorgusu yok — form her zaman render edilir. */
+export default function GirisPage() {
   return (
     <div className="space-y-6">
       <div>
@@ -20,6 +11,13 @@ export default async function GirisPage() {
         </p>
       </div>
       <LoginForm />
+      <p className="text-center text-xs text-muted-foreground">
+        Sayfa açılmazsa{" "}
+        <a href="/api/clear-session" className="underline">
+          oturumu temizleyin
+        </a>
+        .
+      </p>
     </div>
   );
 }
