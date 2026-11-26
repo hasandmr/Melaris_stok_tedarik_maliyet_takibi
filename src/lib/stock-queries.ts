@@ -46,8 +46,9 @@ export async function listStockMovements(options?: {
       q = q.gte("moved_at", startIso);
     }
     if (options?.toDate) {
-      const { endIso } = istanbulDayBounds(options.toDate);
-      q = q.lte("moved_at", endIso);
+      // Ertesi İstanbul günü 00:00 hariç — ms/timezone kaymasıyla önceki gün sızmaz
+      const { endExclusiveIso } = istanbulDayBounds(options.toDate);
+      q = q.lt("moved_at", endExclusiveIso);
     }
     if (options?.q?.trim()) {
       const term = options.q.trim().replace(/[%_,]/g, " ").slice(0, 100);

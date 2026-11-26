@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import * as XLSX from "xlsx";
 import type { Profile, Supplier } from "@/types/database";
@@ -8,6 +8,7 @@ import { STOCK_TYPE_LABELS, type StockMovementType } from "@/types/database";
 import type { ReportRow } from "@/lib/reports";
 import {
   groupRowsByDay,
+  resolvePresetRange,
   summarizeRows,
   type ReportPreset,
 } from "@/lib/reports";
@@ -148,28 +149,50 @@ export function ReportsView({ rows, suppliers, users, filters }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
+  const [preset, setPreset] = useState<ReportPreset>(filters.preset);
+  const [from, setFrom] = useState(filters.from);
+  const [to, setTo] = useState(filters.to);
   const totals = useMemo(() => summarizeRows(rows), [rows]);
   const dayGroups = useMemo(() => groupRowsByDay(rows), [rows]);
 
+  useEffect(() => {
+    setPreset(filters.preset);
+    setFrom(filters.from);
+    setTo(filters.to);
+  }, [filters.preset, filters.from, filters.to]);
+
+  function onPresetChange(next: ReportPreset) {
+    setPreset(next);
+    if (next === "custom") return;
+    const range = resolvePresetRange(next);
+    setFrom(range.from);
+    setTo(range.to);
+  }
+
+  function onDateChange(which: "from" | "to", value: string) {
+    setPreset("custom");
+    if (which === "from") setFrom(value);
+    else setTo(value);
+  }
+
   function applyForm(formData: FormData) {
     const params = new URLSearchParams();
-    const preset = String(formData.get("preset") || "month");
-    params.set("preset", preset);
+    const nextPreset = String(formData.get("preset") || preset || "custom");
+    const nextFrom = String(formData.get("from") || from || "");
+    const nextTo = String(formData.get("to") || to || "");
+    // Tarihler her zaman URL’de — sunucu bunları esas alır
+    params.set("preset", nextPreset);
     params.set("view", String(formData.get("view") || filters.view));
+    if (nextFrom) params.set("from", nextFrom);
+    if (nextTo) params.set("to", nextTo);
     const supplier = String(formData.get("supplier") || "");
     const q = String(formData.get("q") || "").trim();
     const type = String(formData.get("type") || "");
     const userId = String(formData.get("user") || "");
-    const from = String(formData.get("from") || "");
-    const to = String(formData.get("to") || "");
     if (supplier) params.set("supplier", supplier);
     if (q) params.set("q", q);
     if (type) params.set("type", type);
     if (userId) params.set("user", userId);
-    if (preset === "custom") {
-      if (from) params.set("from", from);
-      if (to) params.set("to", to);
-    }
     startTransition(() => {
       router.push(`${pathname}?${params.toString()}`);
     });
@@ -179,14 +202,12 @@ export function ReportsView({ rows, suppliers, users, filters }: Props) {
     const params = new URLSearchParams();
     params.set("preset", filters.preset);
     params.set("view", view);
+    params.set("from", filters.from);
+    params.set("to", filters.to);
     if (filters.supplierId) params.set("supplier", filters.supplierId);
     if (filters.q) params.set("q", filters.q);
     if (filters.type) params.set("type", filters.type);
     if (filters.userId) params.set("user", filters.userId);
-    if (filters.preset === "custom") {
-      params.set("from", filters.from);
-      params.set("to", filters.to);
-    }
     startTransition(() => {
       router.push(`${pathname}?${params.toString()}`);
     });
@@ -256,7 +277,8 @@ export function ReportsView({ rows, suppliers, users, filters }: Props) {
           <select
             id="preset"
             name="preset"
-            defaultValue={filters.preset}
+            value={preset}
+            onChange={(e) => onPresetChange(e.target.value as ReportPreset)}
             className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
           >
             <option value="today">Bugün</option>
@@ -272,12 +294,19 @@ export function ReportsView({ rows, suppliers, users, filters }: Props) {
             id="from"
             name="from"
             type="date"
-            defaultValue={filters.from}
+            value={from}
+            onChange={(e) => onDateChange("from", e.target.value)}
           />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="to">Bitiş</Label>
-          <Input id="to" name="to" type="date" defaultValue={filters.to} />
+          <Input
+            id="to"
+            name="to"
+            type="date"
+            value={to}
+            onChange={(e) => onDateChange("to", e.target.value)}
+          />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="supplier">Tedarikçi</Label>

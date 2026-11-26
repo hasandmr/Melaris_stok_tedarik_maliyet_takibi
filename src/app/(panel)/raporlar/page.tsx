@@ -4,9 +4,11 @@ import { listStockMovements } from "@/lib/stock-queries";
 import { listProfiles } from "@/lib/users";
 import {
   resolvePresetRange,
+  rowInDateRange,
   toReportRows,
   type ReportPreset,
 } from "@/lib/reports";
+import { matchesFlexibleSearch } from "@/lib/search";
 import { ReportsView } from "@/components/reports/reports-view";
 
 export default async function RaporlarPage({
@@ -41,6 +43,7 @@ export default async function RaporlarPage({
     listProfiles(),
     listStockMovements({
       supplierId: supplierId || undefined,
+      // q istemci/esnek filtrede de uygulanır; SQL’de kaba ön filtre
       q: q || undefined,
       type: type || undefined,
       userId: userId || undefined,
@@ -50,7 +53,15 @@ export default async function RaporlarPage({
     }),
   ]);
 
-  const rows = toReportRows(movements);
+  // İstanbul gününe göre kesin kes (DB timezone kayması / geniş sorgu)
+  let rows = toReportRows(movements).filter((r) =>
+    rowInDateRange(r, range.from, range.to),
+  );
+  if (q.trim()) {
+    rows = rows.filter((r) =>
+      matchesFlexibleSearch(q, r.productName, r.supplierName, r.note, r.userName),
+    );
+  }
   const approvedUsers = users
     .filter((u) => u.status === "approved")
     .map((u) => ({ id: u.id, full_name: u.full_name, email: u.email }));

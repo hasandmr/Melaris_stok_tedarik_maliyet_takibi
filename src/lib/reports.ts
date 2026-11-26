@@ -36,16 +36,6 @@ export type DayGroup = {
   totalM2: number;
 };
 
-/** YYYY-MM-DD → İstanbul gün başı/sonu (ISO UTC). */
-export function istanbulDayBounds(isoDate: string): {
-  startIso: string;
-  endIso: string;
-} {
-  const start = new Date(`${isoDate}T00:00:00+03:00`);
-  const end = new Date(`${isoDate}T23:59:59.999+03:00`);
-  return { startIso: start.toISOString(), endIso: end.toISOString() };
-}
-
 export function istanbulTodayIsoDate(): string {
   return formatInTimeZone(new Date(), TZ, "yyyy-MM-dd");
 }
@@ -56,27 +46,66 @@ export function shiftIstanbulDate(isoDate: string, days: number): string {
   return formatInTimeZone(d, TZ, "yyyy-MM-dd");
 }
 
+/** YYYY-MM-DD → İstanbul gün başı ve ertesi gün başı (ISO UTC, bitiş hariç). */
+export function istanbulDayBounds(isoDate: string): {
+  startIso: string;
+  endIso: string;
+  /** Ertesi İstanbul günü 00:00 — sorguda .lt() ile kullanın */
+  endExclusiveIso: string;
+} {
+  const start = new Date(`${isoDate}T00:00:00+03:00`);
+  const end = new Date(`${isoDate}T23:59:59.999+03:00`);
+  const next = shiftIstanbulDate(isoDate, 1);
+  const endExclusive = new Date(`${next}T00:00:00+03:00`);
+  return {
+    startIso: start.toISOString(),
+    endIso: end.toISOString(),
+    endExclusiveIso: endExclusive.toISOString(),
+  };
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Formdan gelen YYYY-MM-DD aralığını doğrula; ters ise düzelt. */
+export function normalizeDateRange(
+  from?: string,
+  to?: string,
+): { from: string; to: string } | null {
+  if (!from || !to || !ISO_DAY.test(from) || !ISO_DAY.test(to)) return null;
+  return from <= to ? { from, to } : { from: to, to: from };
+}
+
 export function resolvePresetRange(
   preset: ReportPreset,
   from?: string,
   to?: string,
 ): { from: string; to: string } {
   const today = istanbulTodayIsoDate();
-  if (preset === "custom") {
-    return {
-      from: from && from.length === 10 ? from : today,
-      to: to && to.length === 10 ? to : today,
-    };
-  }
+  const explicit = normalizeDateRange(from, to);
+
+  // URL/formdan gelen tarihler her zaman öncelikli (25–26 seçilip “Bu ay” kalsa bile)
+  if (explicit) return explicit;
+
   if (preset === "today") return { from: today, to: today };
-  if (preset === "week") return { from: shiftIstanbulDate(today, -6), to: today };
-  if (preset === "month") {
-    const first = `${today.slice(0, 7)}-01`;
-    return { from: first, to: today };
+  if (preset === "week") {
+    return { from: shiftIstanbulDate(today, -6), to: today };
   }
-  // year
-  const yearStart = `${today.slice(0, 4)}-01-01`;
-  return { from: yearStart, to: today };
+  if (preset === "month") {
+    return { from: `${today.slice(0, 7)}-01`, to: today };
+  }
+  if (preset === "year") {
+    return { from: `${today.slice(0, 4)}-01-01`, to: today };
+  }
+  return { from: today, to: today };
+}
+
+/** Görünen İstanbul günü filtre aralığında mı? */
+export function rowInDateRange(
+  row: Pick<ReportRow, "dayKey">,
+  from: string,
+  to: string,
+): boolean {
+  return row.dayKey >= from && row.dayKey <= to;
 }
 
 export function toReportRows(movements: StockMovementRow[]): ReportRow[] {

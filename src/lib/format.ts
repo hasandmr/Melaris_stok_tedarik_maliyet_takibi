@@ -5,6 +5,15 @@ const TZ = "Europe/Istanbul";
 
 export function formatDateTR(value: string | Date | null | undefined): string {
   if (!value) return "—";
+  // YYYY-MM-DD → İstanbul öğleni (UTC gece yarısı kayması olmasın)
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return formatInTimeZone(
+      new Date(`${value}T12:00:00+03:00`),
+      TZ,
+      "dd.MM.yyyy",
+      { locale: tr },
+    );
+  }
   const date = typeof value === "string" ? new Date(value) : value;
   if (Number.isNaN(date.getTime())) return "—";
   return formatInTimeZone(date, TZ, "dd.MM.yyyy", { locale: tr });
