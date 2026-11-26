@@ -19,6 +19,122 @@ function isMissingTable(error: { message?: string; code?: string }) {
   );
 }
 
+function rowKey(name: string, size: string) {
+  return `${name.trim().toLocaleLowerCase("tr-TR")}||${size.trim().toLocaleLowerCase("tr-TR")}`;
+}
+
+/**
+ * Katalogdaki aktif ürünleri stok takibine 0 adetle ekler (yoksa).
+ * Böylece adet 0 olsa da tüm kalemler listede kalır.
+ */
+export async function ensureStockTrackingCoversProducts(): Promise<{
+  added: number;
+  tableMissing: boolean;
+  error?: string;
+}> {
+  if (!isSupabaseConfigured()) {
+    return { added: 0, tableMissing: false };
+  }
+
+  const { createClient } = await import("@/lib/supabase/server");
+  const supabase = await createClient();
+  const pageSize = 1000;
+
+  const existing = new Set<string>();
+  for (let from = 0; from < 50000; from += pageSize) {
+    const { data, error } = await supabase
+      .from("stock_tracking")
+      .select("product_name, size_label")
+      .range(from, from + pageSize - 1);
+    if (error) {
+      return {
+        added: 0,
+        tableMissing: isMissingTable(error),
+        error: isMissingTable(error) ? undefined : error.message,
+      };
+    }
+    const chunk = data ?? [];
+    for (const r of chunk) {
+      existing.add(
+        rowKey(String(r.product_name ?? ""), String(r.size_label ?? "")),
+      );
+    }
+    if (chunk.length < pageSize) break;
+  }
+
+  type Prod = {
+    name: string;
+    size_label: string | null;
+    quality_name: string | null;
+    suppliers: { name?: string } | { name?: string }[] | null;
+  };
+  const missing: Array<{
+    product_name: string;
+    size_label: string;
+    quantity: number;
+    supplier_name: string | null;
+    quality_name: string | null;
+    sort_order: number;
+  }> = [];
+
+  for (let from = 0; from < 50000; from += pageSize) {
+    const { data, error } = await supabase
+      .from("products")
+      .select("name, size_label, quality_name, suppliers(name)")
+      .eq("is_active", true)
+      .order("name")
+      .range(from, from + pageSize - 1);
+    if (error || !data?.length) break;
+    for (const p of data as unknown as Prod[]) {
+      const name = (p.name ?? "").trim();
+      const size = (p.size_label ?? "—").trim() || "—";
+      if (!name) continue;
+      const k = rowKey(name, size);
+      if (existing.has(k)) continue;
+      existing.add(k);
+      const rel = p.suppliers;
+      const supplier = Array.isArray(rel)
+        ? (rel[0]?.name ?? null)
+        : (rel?.name ?? null);
+      missing.push({
+        product_name: name,
+        size_label: size,
+        quantity: 0,
+        supplier_name: supplier,
+        quality_name: p.quality_name?.trim() || null,
+        sort_order: 0,
+      });
+    }
+    if (data.length < pageSize) break;
+  }
+
+  if (missing.length === 0) return { added: 0, tableMissing: false };
+
+  let added = 0;
+  for (let i = 0; i < missing.length; i += 200) {
+    const batch = missing.slice(i, i + 200);
+    let { error } = await supabase.from("stock_tracking").insert(batch);
+    if (error && /quality_name/i.test(error.message ?? "")) {
+      const without = batch.map(({ quality_name: _q, ...rest }) => rest);
+      ({ error } = await supabase.from("stock_tracking").insert(without));
+    }
+    if (error) {
+      // unique çakışması olursa sayfayı yine de yükle
+      if (!/unique|duplicate/i.test(error.message ?? "")) {
+        return {
+          added,
+          tableMissing: false,
+          error: error.message,
+        };
+      }
+    } else {
+      added += batch.length;
+    }
+  }
+
+  return { added, tableMissing: false };
+}
+
 /** Supabase varsayılan 1000 satır sınırını aşmak için sayfalı çeker. */
 export async function listStockTracking(
   limit = 10000,

@@ -174,16 +174,21 @@ export async function getSupplierProductCounts(): Promise<
       .select("id, name, is_active")
       .order("name");
 
-    const { data: products } = await supabase
-      .from("products")
-      .select("supplier_id")
-      .eq("is_active", true)
-      .limit(10000);
-
+    // PostgREST ~1000 satır limiti — sayfalı çek, yoksa bazı tedarikçiler 0 görünür
     const counts = new Map<string, number>();
-    for (const p of products ?? []) {
-      const id = p.supplier_id as string;
-      counts.set(id, (counts.get(id) ?? 0) + 1);
+    const pageSize = 1000;
+    for (let from = 0; from < 50000; from += pageSize) {
+      const { data: products, error } = await supabase
+        .from("products")
+        .select("supplier_id")
+        .eq("is_active", true)
+        .range(from, from + pageSize - 1);
+      if (error || !products?.length) break;
+      for (const p of products) {
+        const id = p.supplier_id as string;
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+      if (products.length < pageSize) break;
     }
 
     return (suppliers ?? []).map((s) => ({
