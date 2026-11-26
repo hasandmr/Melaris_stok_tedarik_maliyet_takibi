@@ -1,14 +1,23 @@
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import {
-  ensureStockTrackingCoversProducts,
+  maybeEnsureStockTrackingCoversProducts,
   listStockTracking,
 } from "@/lib/stock-tracking";
 import { listSuppliers } from "@/lib/suppliers";
 import { StockTrackingView } from "@/components/stock-tracking/stock-tracking-view";
 
 export default async function StokTakibiPage() {
-  // Katalogda olup stok takibinde olmayan kalemleri 0 adetle ekle
-  const ensure = await ensureStockTrackingCoversProducts();
+  // Eksik kalem varsa 0 adetle ekle; zaten doluysa atla (her ± sonrası E80 riski)
+  let ensure: {
+    added: number;
+    tableMissing: boolean;
+    error?: string;
+  } = { added: 0, tableMissing: false };
+  try {
+    ensure = await maybeEnsureStockTrackingCoversProducts();
+  } catch {
+    ensure = { added: 0, tableMissing: false };
+  }
 
   const [profile, stock, suppliers] = await Promise.all([
     getCurrentProfile(),

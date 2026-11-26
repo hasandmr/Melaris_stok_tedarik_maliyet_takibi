@@ -116,7 +116,7 @@ export async function setStockTrackingQtyAction(input: {
     .eq("id", input.id);
   if (error) return { error: error.message || "Adet güncellenemedi." };
 
-  revalidate();
+  // Sayfa yenileme yok: istemci iyimser günceller; ağır RSC yeniden çizimi E80 riski
   return { success: "Adet güncellendi." };
 }
 

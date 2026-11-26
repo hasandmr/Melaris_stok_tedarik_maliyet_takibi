@@ -24,6 +24,54 @@ function rowKey(name: string, size: string) {
 }
 
 /**
+ * Yalnızca katalogda daha fazla ürün varken senkron çalıştırır
+ * (her sayfa yükünde / +/- sonrası ağır tarama → yayın E80 riski).
+ */
+export async function maybeEnsureStockTrackingCoversProducts(): Promise<{
+  added: number;
+  tableMissing: boolean;
+  error?: string;
+  skipped?: boolean;
+}> {
+  if (!isSupabaseConfigured()) {
+    return { added: 0, tableMissing: false, skipped: true };
+  }
+  try {
+    const { createClient } = await import("@/lib/supabase/server");
+    const supabase = await createClient();
+    const [prod, stock] = await Promise.all([
+      supabase
+        .from("products")
+        .select("id", { count: "exact", head: true })
+        .eq("is_active", true),
+      supabase
+        .from("stock_tracking")
+        .select("id", { count: "exact", head: true }),
+    ]);
+    if (stock.error) {
+      return {
+        added: 0,
+        tableMissing: isMissingTable(stock.error),
+        error: isMissingTable(stock.error) ? undefined : stock.error.message,
+      };
+    }
+    const productCount = prod.count ?? 0;
+    const stockCount = stock.count ?? 0;
+    // Stok satırı katalog kadar veya daha fazlaysa dokunma
+    if (stockCount >= productCount && stockCount > 0) {
+      return { added: 0, tableMissing: false, skipped: true };
+    }
+    return await ensureStockTrackingCoversProducts();
+  } catch (e) {
+    return {
+      added: 0,
+      tableMissing: false,
+      error: e instanceof Error ? e.message : "Senkron atlandı",
+    };
+  }
+}
+
+/**
  * Katalogdaki aktif ürünleri stok takibine 0 adetle ekler (yoksa).
  * Böylece adet 0 olsa da tüm kalemler listede kalır.
  */
@@ -111,25 +159,33 @@ export async function ensureStockTrackingCoversProducts(): Promise<{
   if (missing.length === 0) return { added: 0, tableMissing: false };
 
   let added = 0;
-  for (let i = 0; i < missing.length; i += 200) {
-    const batch = missing.slice(i, i + 200);
-    let { error } = await supabase.from("stock_tracking").insert(batch);
-    if (error && /quality_name/i.test(error.message ?? "")) {
-      const without = batch.map(({ quality_name: _q, ...rest }) => rest);
-      ({ error } = await supabase.from("stock_tracking").insert(without));
-    }
-    if (error) {
-      // unique çakışması olursa sayfayı yine de yükle
-      if (!/unique|duplicate/i.test(error.message ?? "")) {
-        return {
-          added,
-          tableMissing: false,
-          error: error.message,
-        };
+  try {
+    for (let i = 0; i < missing.length; i += 200) {
+      const batch = missing.slice(i, i + 200);
+      let { error } = await supabase.from("stock_tracking").insert(batch);
+      if (error && /quality_name/i.test(error.message ?? "")) {
+        const without = batch.map(({ quality_name: _q, ...rest }) => rest);
+        ({ error } = await supabase.from("stock_tracking").insert(without));
       }
-    } else {
-      added += batch.length;
+      if (error) {
+        // unique çakışması olursa sayfayı yine de yükle
+        if (!/unique|duplicate/i.test(error.message ?? "")) {
+          return {
+            added,
+            tableMissing: false,
+            error: error.message,
+          };
+        }
+      } else {
+        added += batch.length;
+      }
     }
+  } catch (e) {
+    return {
+      added,
+      tableMissing: false,
+      error: e instanceof Error ? e.message : "Senkron tamamlanamadı",
+    };
   }
 
   return { added, tableMissing: false };

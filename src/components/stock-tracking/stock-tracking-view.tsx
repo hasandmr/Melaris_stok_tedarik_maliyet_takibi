@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -67,7 +67,7 @@ const emptyDraft = (): Draft => ({
 });
 
 export function StockTrackingView({
-  rows,
+  rows: serverRows,
   suppliers: initialSuppliers,
   isAdminUser,
   tableMissing,
@@ -75,6 +75,7 @@ export function StockTrackingView({
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [rows, setRows] = useState(serverRows);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [filter, setFilter] = useState("");
   const [quality, setQuality] = useState("");
@@ -85,6 +86,10 @@ export function StockTrackingView({
   const [newQualityName, setNewQualityName] = useState("");
   const [showAddForms, setShowAddForms] = useState(false);
 
+  useEffect(() => {
+    setRows(serverRows);
+  }, [serverRows]);
+
   function refresh() {
     router.refresh();
   }
@@ -93,7 +98,7 @@ export function StockTrackingView({
     const set = new Set<string>([
       ...initialSuppliers,
       ...extraSuppliers,
-      ...rows.map((r) => r.supplier_name).filter(Boolean) as string[],
+      ...(rows.map((r) => r.supplier_name).filter(Boolean) as string[]),
     ]);
     return [...set].sort((a, b) => a.localeCompare(b, "tr"));
   }, [initialSuppliers, extraSuppliers, rows]);
@@ -177,13 +182,20 @@ export function StockTrackingView({
   }
 
   function setQty(id: string, quantity: number) {
+    const prev = rows.find((r) => r.id === id)?.quantity;
+    setRows((list) =>
+      list.map((r) => (r.id === id ? { ...r, quantity } : r)),
+    );
     startTransition(async () => {
       const res = await setStockTrackingQtyAction({ id, quantity });
       if (res.error) {
         toast.error(res.error);
-        return;
+        if (prev != null) {
+          setRows((list) =>
+            list.map((r) => (r.id === id ? { ...r, quantity: prev } : r)),
+          );
+        }
       }
-      refresh();
     });
   }
 
@@ -569,7 +581,7 @@ export function StockTrackingView({
                             type="button"
                             size="icon-xs"
                             variant="ghost"
-                            disabled={pending || row.quantity <= 0}
+                            disabled={row.quantity <= 0}
                             onClick={() =>
                               setQty(row.id, Math.max(0, row.quantity - 1))
                             }
@@ -602,7 +614,6 @@ export function StockTrackingView({
                             type="button"
                             size="icon-xs"
                             variant="ghost"
-                            disabled={pending}
                             onClick={() => setQty(row.id, row.quantity + 1)}
                             aria-label="Artır"
                           >
