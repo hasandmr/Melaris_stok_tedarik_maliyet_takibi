@@ -10,7 +10,13 @@ export default async function PanelLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const profile = await getCurrentProfile();
+  let profile = null;
+  try {
+    profile = await getCurrentProfile();
+  } catch {
+    redirect("/giris");
+  }
+
   if (!profile) redirect("/giris");
   if (!canAccessPanel(profile)) redirect("/onay-bekleniyor");
 

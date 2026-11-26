@@ -14,21 +14,53 @@ import { Badge } from "@/components/ui/badge";
 import { LinkButton } from "@/components/ui/link-button";
 
 export default async function DashboardPage() {
-  const profile = await getCurrentProfile();
-  const stats = await getPanelDashboardStats();
+  let profile = null;
+  let stats = {
+    openInCount: 0,
+    stockCost: 0,
+    monthPurchase: 0,
+    totalInCount: 0,
+    recentIns: [] as Array<{
+      id: string;
+      name: string;
+      movedAt: string;
+      amount: number;
+      qty: number;
+      supplier: string;
+    }>,
+    trend: [] as Array<{ label: string; amount: number }>,
+    bySupplierDebt: [] as Array<{
+      supplierId: string;
+      name: string;
+      total: number;
+    }>,
+  };
+
+  try {
+    profile = await getCurrentProfile();
+  } catch {
+    /* layout zaten korur */
+  }
+
+  try {
+    stats = await getPanelDashboardStats();
+  } catch {
+    /* boş özet */
+  }
+
   const topDebt = stats.bySupplierDebt[0]?.total ?? 0;
   const secondDebt = stats.bySupplierDebt[1]?.total ?? 0;
   const restDebt = stats.bySupplierDebt
     .slice(2)
     .reduce((s, x) => s + x.total, 0);
-  const maxTrend = Math.max(1, ...stats.trend.map((t) => t.amount));
+  const maxTrend = Math.max(1, ...stats.trend.map((t) => t.amount), 1);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
-            Hoş Geldiniz, {profile?.full_name}
+            Hoş Geldiniz, {profile?.full_name ?? "—"}
           </h1>
           <p className="text-sm text-muted-foreground">
             Melaris Halı tedarik paneli · stok ve sipariş özeti
