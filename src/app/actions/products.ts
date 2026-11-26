@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { safeRevalidate } from "@/lib/safe-revalidate";
 import { z } from "zod";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
@@ -80,10 +80,10 @@ export async function createProductAction(
     after: data,
   });
 
-  revalidatePath("/urunler");
-  revalidatePath("/katalog");
-  revalidatePath("/satin-alma");
-  revalidatePath("/dashboard");
+  safeRevalidate("/urunler");
+  safeRevalidate("/katalog");
+  safeRevalidate("/satin-alma");
+  safeRevalidate("/dashboard");
   return { success: "Ürün eklendi." };
 }
 
@@ -154,9 +154,9 @@ export async function updateProductAction(
     after: data,
   });
 
-  revalidatePath("/urunler");
-  revalidatePath("/katalog");
-  revalidatePath("/satin-alma");
+  safeRevalidate("/urunler");
+  safeRevalidate("/katalog");
+  safeRevalidate("/satin-alma");
   return { success: "Ürün güncellendi." };
 }
 
@@ -195,9 +195,9 @@ export async function setProductActiveAction(
     after: data,
   });
 
-  revalidatePath("/urunler");
-  revalidatePath("/dashboard");
-  revalidatePath("/katalog");
+  safeRevalidate("/urunler");
+  safeRevalidate("/dashboard");
+  safeRevalidate("/katalog");
   return {
     success: isActive ? "Ürün aktifleştirildi." : "Ürün pasife alındı.",
   };
@@ -272,9 +272,9 @@ export async function updateQualityUnitPriceAction(
     after: { quality, unit, updated, supplierId: supplierId || null },
   });
 
-  revalidatePath("/urunler");
-  revalidatePath("/katalog");
-  revalidatePath("/dashboard");
+  safeRevalidate("/urunler");
+  safeRevalidate("/katalog");
+  safeRevalidate("/dashboard");
   return {
     success: `${quality}: ${updated} ürün güncellendi (₺${unit}/m²).`,
   };

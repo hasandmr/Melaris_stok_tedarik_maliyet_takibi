@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { safeRevalidate } from "@/lib/safe-revalidate";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -170,9 +170,9 @@ export async function commitProductImportAction(
     },
   });
 
-  revalidatePath("/urunler");
-  revalidatePath("/dashboard");
-  revalidatePath("/ice-aktar");
+  safeRevalidate("/urunler");
+  safeRevalidate("/dashboard");
+  safeRevalidate("/ice-aktar");
 
   return {
     success: "Aktarım tamamlandı.",

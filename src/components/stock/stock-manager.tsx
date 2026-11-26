@@ -13,9 +13,9 @@ import {
 import type { StockMovementRow } from "@/lib/stock-queries";
 import {
   createStockMovementAction,
-  reverseStockMovementAction,
   type ActionState,
 } from "@/app/actions/stock";
+import { runMutation } from "@/lib/client-mutation";
 import { displayNote } from "@/lib/stock";
 import { formatDateTimeTR, formatMoneyTRY, formatNumberTR } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -319,10 +319,15 @@ export function StockManager({
                             disabled={revPending}
                             onClick={() =>
                               startRev(async () => {
-                                await reverseStockMovementAction(
-                                  m.id,
-                                  "Ters kayıt",
+                                const res = await runMutation(
+                                  "reverseStockMovement",
+                                  { id: m.id },
                                 );
+                                if (res.error) {
+                                  window.alert(res.error);
+                                  return;
+                                }
+                                window.location.reload();
                               })
                             }
                           >

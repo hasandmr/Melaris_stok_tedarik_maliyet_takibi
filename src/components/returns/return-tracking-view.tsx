@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
 import { tr } from "date-fns/locale";
@@ -18,11 +18,7 @@ import {
   RETURN_CARRIERS,
   type ReturnCarrier,
 } from "@/types/database";
-import {
-  deleteReturnTrackingAction,
-  saveReturnTrackingAction,
-  toggleReturnFlagsAction,
-} from "@/app/actions/returns";
+import { runMutation } from "@/lib/client-mutation";
 import { daysInMonth, shiftMonthKey } from "@/lib/return-dates";
 import { formatNumberTR } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -123,7 +119,7 @@ const emptyDraft = (): Draft => ({
 });
 
 export function ReturnTrackingView({
-  rows,
+  rows: serverRows,
   months,
   monthKey,
   maxMonth,
@@ -133,6 +129,7 @@ export function ReturnTrackingView({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [navPending, startNav] = useTransition();
+  const [rows, setRows] = useState(serverRows);
   const [draft, setDraft] = useState<Draft>(() => ({
     ...emptyDraft(),
     received_on: todayIso().startsWith(monthKey)
@@ -140,6 +137,10 @@ export function ReturnTrackingView({
       : `${monthKey}-01`,
   }));
   const [filter, setFilter] = useState("");
+
+  useEffect(() => {
+    setRows(serverRows);
+  }, [serverRows]);
 
   const monthIndex = Math.max(0, months.indexOf(monthKey));
   const nextCandidate = shiftMonthKey(monthKey, 1);
@@ -208,10 +209,6 @@ export function ReturnTrackingView({
     };
   }, [filtered, dayGroups, monthKey]);
 
-  function refresh() {
-    router.refresh();
-  }
-
   function addRow() {
     const qty = Number(draft.quantity);
     const desiVal = draft.desi.trim() === "" ? null : Number(draft.desi);
@@ -224,7 +221,7 @@ export function ReturnTrackingView({
       return;
     }
     startTransition(async () => {
-      const res = await saveReturnTrackingAction({
+      const res = await runMutation("saveReturn", {
         received_on: draft.received_on,
         carrier: draft.carrier,
         customer_name: draft.customer_name,
@@ -247,9 +244,9 @@ export function ReturnTrackingView({
         received_on: draft.received_on,
       });
       if (addedMonth !== monthKey) {
-        router.push(`/iade-takip?ay=${addedMonth}`);
+        window.location.assign(`/iade-takip?ay=${addedMonth}`);
       } else {
-        refresh();
+        window.location.reload();
       }
     });
   }
@@ -258,26 +255,41 @@ export function ReturnTrackingView({
     id: string,
     patch: { approved?: boolean; completed?: boolean },
   ) {
+    const prev = rows.find((r) => r.id === id);
+    setRows((list) =>
+      list.map((r) =>
+        r.id === id
+          ? {
+              ...r,
+              approved: patch.approved ?? r.approved,
+              completed: patch.completed ?? r.completed,
+            }
+          : r,
+      ),
+    );
     startTransition(async () => {
-      const res = await toggleReturnFlagsAction({ id, ...patch });
+      const res = await runMutation("toggleReturn", { id, ...patch });
       if (res.error) {
         toast.error(res.error);
-        return;
+        if (prev) {
+          setRows((list) => list.map((r) => (r.id === id ? prev : r)));
+        }
       }
-      refresh();
     });
   }
 
   function remove(id: string) {
     if (!window.confirm("Bu iade kaydı silinsin mi?")) return;
+    const snapshot = rows;
+    setRows((list) => list.filter((r) => r.id !== id));
     startTransition(async () => {
-      const res = await deleteReturnTrackingAction(id);
+      const res = await runMutation("deleteReturn", { id });
       if (res.error) {
         toast.error(res.error);
+        setRows(snapshot);
         return;
       }
       toast.success("Silindi");
-      refresh();
     });
   }
 
@@ -294,27 +306,29 @@ export function ReturnTrackingView({
       note: string | null;
     }>,
   ) {
-    const res = await saveReturnTrackingAction({
-      id: row.id,
-      received_on: patch.received_on ?? row.received_on,
+    const next = {
+      ...row,
+      ...patch,
       carrier: (patch.carrier ?? row.carrier) as ReturnCarrier,
-      customer_name: patch.customer_name ?? row.customer_name,
-      product_name:
-        patch.product_name !== undefined
-          ? patch.product_name
-          : row.product_name,
-      sizes: patch.sizes !== undefined ? patch.sizes : row.sizes,
-      quantity: patch.quantity ?? Number(row.quantity),
-      desi: patch.desi !== undefined ? patch.desi : row.desi,
-      note: patch.note !== undefined ? patch.note : row.note,
+    };
+    setRows((list) => list.map((r) => (r.id === row.id ? { ...r, ...next } : r)));
+    const res = await runMutation("saveReturn", {
+      id: row.id,
+      received_on: next.received_on,
+      carrier: next.carrier,
+      customer_name: next.customer_name,
+      product_name: next.product_name,
+      sizes: next.sizes,
+      quantity: Number(next.quantity),
+      desi: next.desi,
+      note: next.note,
       approved: row.approved,
       completed: row.completed,
     });
     if (res.error) {
       toast.error(res.error);
-      return;
+      setRows((list) => list.map((r) => (r.id === row.id ? row : r)));
     }
-    refresh();
   }
 
   if (tableMissing) {

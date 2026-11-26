@@ -3,14 +3,8 @@
 import { useActionState, useTransition } from "react";
 import { toast } from "sonner";
 import type { Profile } from "@/types/database";
-import {
-  deleteUserAction,
-  inviteUserAction,
-  setUserActiveAction,
-  setUserRoleAction,
-  setUserStatusAction,
-  type ActionState,
-} from "@/app/actions/users";
+import { inviteUserAction, type ActionState } from "@/app/actions/users";
+import { runMutation } from "@/lib/client-mutation";
 import { isPrimaryOwner } from "@/lib/primary-owner";
 import { formatDateTimeTR } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -27,10 +21,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-async function runAction(fn: () => Promise<ActionState>) {
-  const res = await fn();
+async function runMut(name: string, args: unknown) {
+  const res = await runMutation(name, args);
   if (res.error) toast.error(res.error);
-  else if (res.success) toast.success(res.success);
+  else if (res.success) {
+    toast.success(res.success);
+    window.location.reload();
+  }
   return res;
 }
 
@@ -170,9 +167,10 @@ export function UsersManager({
                           disabled={pending}
                           onClick={() =>
                             startTransition(async () => {
-                              await runAction(() =>
-                                setUserStatusAction(u.id, "approved"),
-                              );
+                              await runMut("setUserStatus", {
+                                id: u.id,
+                                status: "approved",
+                              });
                             })
                           }
                         >
@@ -184,9 +182,10 @@ export function UsersManager({
                           disabled={pending || owner}
                           onClick={() =>
                             startTransition(async () => {
-                              await runAction(() =>
-                                setUserStatusAction(u.id, "rejected"),
-                              );
+                              await runMut("setUserStatus", {
+                                id: u.id,
+                                status: "rejected",
+                              });
                             })
                           }
                         >
@@ -201,9 +200,10 @@ export function UsersManager({
                         disabled={pending}
                         onClick={() =>
                           startTransition(async () => {
-                            await runAction(() =>
-                              setUserRoleAction(u.id, "admin"),
-                            );
+                            await runMut("setUserRole", {
+                              id: u.id,
+                              role: "admin",
+                            });
                           })
                         }
                       >
@@ -216,9 +216,10 @@ export function UsersManager({
                         disabled={pending || owner || self}
                         onClick={() =>
                           startTransition(async () => {
-                            await runAction(() =>
-                              setUserRoleAction(u.id, "user"),
-                            );
+                            await runMut("setUserRole", {
+                              id: u.id,
+                              role: "user",
+                            });
                           })
                         }
                       >
@@ -231,9 +232,10 @@ export function UsersManager({
                       disabled={pending || owner || self}
                       onClick={() =>
                         startTransition(async () => {
-                          await runAction(() =>
-                            setUserActiveAction(u.id, !u.is_active),
-                          );
+                          await runMut("setUserActive", {
+                            id: u.id,
+                            active: !u.is_active,
+                          });
                         })
                       }
                     >
@@ -250,7 +252,7 @@ export function UsersManager({
                               `${u.email} kalıcı silinsin mi? Bu işlem geri alınamaz.`,
                             )
                           ) {
-                            await runAction(() => deleteUserAction(u.id));
+                            await runMut("deleteUser", { id: u.id });
                           }
                         })
                       }

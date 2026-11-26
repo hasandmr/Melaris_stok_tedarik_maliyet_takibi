@@ -1,9 +1,9 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { useCart } from "@/lib/cart";
-import { placeOrderAction } from "@/app/actions/orders";
+import { runMutation } from "@/lib/client-mutation";
 import { formatMoneyTRY, formatNumberTR } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +16,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { useState } from "react";
 
 export function CartDrawer() {
   const { items, total, open, setOpen, setQty, removeItem, clear, count } =
@@ -26,7 +25,7 @@ export function CartDrawer() {
 
   function submit() {
     startTransition(async () => {
-      const res = await placeOrderAction({
+      const data = await runMutation("placeOrder", {
         note,
         items: items.map((i) => ({
           productId: i.productId,
@@ -35,13 +34,14 @@ export function CartDrawer() {
           name: i.name,
         })),
       });
-      if (res.error) toast.error(res.error);
-      else {
-        toast.success(res.success ?? "Sipariş alındı");
-        clear();
-        setNote("");
-        setOpen(false);
+      if (data.error) {
+        toast.error(data.error);
+        return;
       }
+      toast.success(data.success ?? "Sipariş alındı");
+      clear();
+      setNote("");
+      setOpen(false);
     });
   }
 

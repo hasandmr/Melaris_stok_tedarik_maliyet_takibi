@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { safeRevalidate } from "@/lib/safe-revalidate";
 import { z } from "zod";
 import { canAccessPanel, getCurrentProfile, isAdmin } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -107,115 +107,117 @@ export async function placeOrderAction(input: {
     name?: string;
   }>;
 }): Promise<OrderActionState> {
-  const profile = await getCurrentProfile();
-  if (!profile || !canAccessPanel(profile) || !isSupabaseConfigured()) {
-    return { error: "Bu işlem için yetkiniz yok." };
-  }
-
-  const parsed = placeSchema.safeParse(input);
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Geçersiz sepet" };
-  }
-
-  const orderTag = `SIP-${Date.now().toString(36).toUpperCase()}`;
-  const noteBase = parsed.data.note?.trim()
-    ? `${orderTag} · ${parsed.data.note.trim()}`
-    : orderTag;
-  const movedAt = new Date().toISOString();
-
-  const { createClient } = await import("@/lib/supabase/server");
-  const { createAdminClient } = await import("@/lib/supabase/admin");
-  const supabase = await createClient();
-  const admin = createAdminClient();
-
-  let ok = 0;
-  const errors: string[] = [];
-
-  for (const item of parsed.data.items) {
-    // Fiyatı her zaman sunucudaki üründen al (istemci fiyatına güvenme)
-    const { data: product, error: pErr } = await admin
-      .from("products")
-      .select("id, name, supplier_id, stock_qty, purchase_price, is_active")
-      .eq("id", item.productId)
-      .maybeSingle();
-
-    if (pErr || !product) {
-      errors.push(`${item.name ?? item.productId}: ürün bulunamadı`);
-      continue;
-    }
-    if (!product.is_active) {
-      errors.push(`${product.name}: pasif ürün`);
-      continue;
+  try {
+    const profile = await getCurrentProfile();
+    if (!profile || !canAccessPanel(profile) || !isSupabaseConfigured()) {
+      return { error: "Bu işlem için yetkiniz yok." };
     }
 
-    const unitPrice = Number(product.purchase_price) || 0;
-    const note = `${noteBase} · ${product.name}`;
+    const parsed = placeSchema.safeParse(input);
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? "Geçersiz sepet" };
+    }
 
-    // Önce RPC (migration uygulandıysa)
-    const { error: rpcError } = await supabase.rpc("apply_stock_movement", {
-      p_product_id: product.id,
-      p_movement_type: "in",
-      p_quantity: item.quantity,
-      p_unit_price: unitPrice,
-      p_note: note,
-      p_moved_at: movedAt,
-      p_reverses_movement_id: null,
-      p_adjustment_sign: 1,
-    });
+    const orderTag = `SIP-${Date.now().toString(36).toUpperCase()}`;
+    const noteBase = parsed.data.note?.trim()
+      ? `${orderTag} · ${parsed.data.note.trim()}`
+      : orderTag;
+    const movedAt = new Date().toISOString();
 
-    if (!rpcError) {
+    const { createClient } = await import("@/lib/supabase/server");
+    const { createAdminClientSafe } = await import("@/lib/supabase/admin");
+    const supabase = await createClient();
+    const admin = createAdminClientSafe() ?? supabase;
+
+    let ok = 0;
+    const errors: string[] = [];
+
+    for (const item of parsed.data.items) {
+      // Fiyatı her zaman sunucudaki üründen al (istemci fiyatına güvenme)
+      const { data: product, error: pErr } = await admin
+        .from("products")
+        .select("id, name, supplier_id, stock_qty, purchase_price, is_active")
+        .eq("id", item.productId)
+        .maybeSingle();
+
+      if (pErr || !product) {
+        errors.push(`${item.name ?? item.productId}: ürün bulunamadı`);
+        continue;
+      }
+      if (!product.is_active) {
+        errors.push(`${product.name}: pasif ürün`);
+        continue;
+      }
+
+      const unitPrice = Number(product.purchase_price) || 0;
+      const note = `${noteBase} · ${product.name}`;
+
+      // Önce RPC (migration uygulandıysa)
+      const { error: rpcError } = await supabase.rpc("apply_stock_movement", {
+        p_product_id: product.id,
+        p_movement_type: "in",
+        p_quantity: item.quantity,
+        p_unit_price: unitPrice,
+        p_note: note,
+        p_moved_at: movedAt,
+        p_reverses_movement_id: null,
+        p_adjustment_sign: 1,
+      });
+
+      if (!rpcError) {
+        ok += 1;
+        continue;
+      }
+
+      if (!isStockRpcMissing(rpcError)) {
+        errors.push(`${product.name}: ${rpcError.message}`);
+        continue;
+      }
+
+      const written = await insertStockIn({
+        admin,
+        product: {
+          id: product.id,
+          name: product.name,
+          supplier_id: product.supplier_id,
+          stock_qty: Number(product.stock_qty),
+          purchase_price: unitPrice,
+        },
+        quantity: item.quantity,
+        unitPrice,
+        note,
+        userId: profile.id,
+        movedAt,
+      });
+
+      if (written.error) {
+        errors.push(`${product.name}: ${written.error}`);
+        continue;
+      }
       ok += 1;
-      continue;
     }
 
-    if (!isStockRpcMissing(rpcError)) {
-      errors.push(`${product.name}: ${rpcError.message}`);
-      continue;
+    // revalidate yok — RSC E80; istemci sepeti temizler, listeler sonraki ziyarette taze
+
+    if (ok === 0) {
+      return { error: errors[0] ?? "Sipariş kaydedilemedi." };
     }
-
-    const written = await insertStockIn({
-      admin,
-      product: {
-        id: product.id,
-        name: product.name,
-        supplier_id: product.supplier_id,
-        stock_qty: Number(product.stock_qty),
-        purchase_price: unitPrice,
-      },
-      quantity: item.quantity,
-      unitPrice,
-      note,
-      userId: profile.id,
-      movedAt,
-    });
-
-    if (written.error) {
-      errors.push(`${product.name}: ${written.error}`);
-      continue;
+    if (errors.length) {
+      return {
+        success: `${orderTag}: ${ok} kalem alındı; ${errors.length} hata: ${errors[0]}`,
+      };
     }
-    ok += 1;
-  }
-
-  revalidatePath("/siparislerim");
-  revalidatePath("/stok");
-  revalidatePath("/dashboard");
-  revalidatePath("/katalog");
-  revalidatePath("/satin-alma");
-  revalidatePath("/hesap-ozeti");
-  revalidatePath("/urunler");
-  revalidatePath("/raporlar");
-
-  if (ok === 0) {
-    return { error: errors[0] ?? "Sipariş kaydedilemedi." };
-  }
-  if (errors.length) {
     return {
-      success: `${orderTag}: ${ok} kalem alındı; ${errors.length} hata: ${errors[0]}`,
+      success: `${orderTag} oluşturuldu · ${ok} kalem depoya giriş yapıldı.`,
+    };
+  } catch (e) {
+    return {
+      error:
+        e instanceof Error
+          ? e.message
+          : "Sipariş kaydedilirken beklenmeyen hata.",
     };
   }
-  return {
-    success: `${orderTag} oluşturuldu · ${ok} kalem depoya giriş yapıldı.`,
-  };
 }
 
 const correctionUpdateSchema = z.object({
@@ -241,13 +243,13 @@ const correctionsSchema = z.object({
 });
 
 function revalidateOrderPaths() {
-  revalidatePath("/siparislerim");
-  revalidatePath("/siparislerim/duzenle");
-  revalidatePath("/stok");
-  revalidatePath("/dashboard");
-  revalidatePath("/hesap-ozeti");
-  revalidatePath("/raporlar");
-  revalidatePath("/urunler");
+  safeRevalidate("/siparislerim");
+  safeRevalidate("/siparislerim/duzenle");
+  safeRevalidate("/stok");
+  safeRevalidate("/dashboard");
+  safeRevalidate("/hesap-ozeti");
+  safeRevalidate("/raporlar");
+  safeRevalidate("/urunler");
 }
 
 /** Geçmiş alış kalemlerini toplu düzelt: sil / güncelle / ekle. */
@@ -284,8 +286,11 @@ export async function saveOrderCorrectionsAction(input: {
     return { success: "Değişiklik yok." };
   }
 
-  const { createAdminClient } = await import("@/lib/supabase/admin");
-  const admin = createAdminClient();
+  const { createAdminClientSafe } = await import("@/lib/supabase/admin");
+  const admin = createAdminClientSafe();
+  if (!admin) {
+    return { error: "Sunucu yapılandırması eksik (service role)." };
+  }
   const errors: string[] = [];
   let changed = 0;
 

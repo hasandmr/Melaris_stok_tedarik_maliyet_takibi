@@ -6,11 +6,12 @@ import type { Supplier } from "@/types/database";
 import type { ProductWithSupplier } from "@/lib/products";
 import {
   createProductAction,
-  setProductActiveAction,
   updateProductAction,
   updateQualityUnitPriceAction,
   type ActionState,
 } from "@/app/actions/products";
+import { toast } from "sonner";
+import { runMutation } from "@/lib/client-mutation";
 import { matchesFlexibleSearch } from "@/lib/search";
 import { formatMoneyTRY, formatNumberTR } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -459,7 +460,16 @@ export function ProductsManager({
                         disabled={pending}
                         onClick={() =>
                           startTransition(async () => {
-                            await setProductActiveAction(p.id, !p.is_active);
+                            const res = await runMutation("setProductActive", {
+                              id: p.id,
+                              active: !p.is_active,
+                            });
+                            if (res.error) {
+                              toast.error(res.error);
+                              return;
+                            }
+                            toast.success(res.success ?? "Güncellendi");
+                            window.location.reload();
                           })
                         }
                       >

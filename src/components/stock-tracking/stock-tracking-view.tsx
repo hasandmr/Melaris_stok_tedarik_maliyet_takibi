@@ -1,20 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { StockTrackingItem } from "@/types/database";
 import { qualityLabel } from "@/lib/stock-tracking-utils";
-import {
-  deleteStockTrackingAction,
-  saveStockTrackingAction,
-  setStockTrackingQtyAction,
-} from "@/app/actions/stock-tracking";
-import {
-  createSupplierAction,
-  type ActionState,
-} from "@/app/actions/suppliers";
+import { runMutation } from "@/lib/client-mutation";
 import { matchesFlexibleSearch, rankFlexibleMatches } from "@/lib/search";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,7 +64,6 @@ export function StockTrackingView({
   tableMissing,
   loadError,
 }: Props) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [rows, setRows] = useState(serverRows);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
@@ -89,10 +79,6 @@ export function StockTrackingView({
   useEffect(() => {
     setRows(serverRows);
   }, [serverRows]);
-
-  function refresh() {
-    router.refresh();
-  }
 
   const supplierOptions = useMemo(() => {
     const set = new Set<string>([
@@ -160,7 +146,7 @@ export function StockTrackingView({
       return;
     }
     startTransition(async () => {
-      const res = await saveStockTrackingAction({
+      const res = await runMutation("saveStockTracking", {
         product_name: draft.product_name,
         size_label: draft.size_label,
         quantity: qty,
@@ -177,7 +163,23 @@ export function StockTrackingView({
         supplier_name: d.supplier_name,
         quality_name: d.quality_name,
       }));
-      refresh();
+      // Listeye yerel ekle (sayfa yenileme yok)
+      setRows((list) => [
+        {
+          id: `tmp-${Date.now()}`,
+          product_name: draft.product_name.trim(),
+          size_label: draft.size_label.trim(),
+          quantity: qty,
+          supplier_name: draft.supplier_name || null,
+          quality_name: draft.quality_name || null,
+          note: null,
+          sort_order: 0,
+          created_by: null,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+        ...list,
+      ]);
     });
   }
 
@@ -187,9 +189,9 @@ export function StockTrackingView({
       list.map((r) => (r.id === id ? { ...r, quantity } : r)),
     );
     startTransition(async () => {
-      const res = await setStockTrackingQtyAction({ id, quantity });
-      if (res.error) {
-        toast.error(res.error);
+      const data = await runMutation("setStockQty", { id, quantity });
+      if (data.error) {
+        toast.error(data.error);
         if (prev != null) {
           setRows((list) =>
             list.map((r) => (r.id === id ? { ...r, quantity: prev } : r)),
@@ -201,14 +203,16 @@ export function StockTrackingView({
 
   function remove(id: string) {
     if (!window.confirm("Bu stok kalemi silinsin mi?")) return;
+    const snapshot = rows;
+    setRows((list) => list.filter((r) => r.id !== id));
     startTransition(async () => {
-      const res = await deleteStockTrackingAction(id);
+      const res = await runMutation("deleteStockTracking", { id });
       if (res.error) {
         toast.error(res.error);
+        setRows(snapshot);
         return;
       }
       toast.success("Silindi");
-      refresh();
     });
   }
 
@@ -243,21 +247,12 @@ export function StockTrackingView({
       toast.success(`Firma listesine eklendi: ${name}`);
       return;
     }
-    startTransition(async () => {
-      const fd = new FormData();
-      fd.set("name", name);
-      const res: ActionState = await createSupplierAction({}, fd);
-      if (res.error) {
-        toast.error(res.error);
-        return;
-      }
-      setExtraSuppliers((prev) => (prev.includes(name) ? prev : [...prev, name]));
-      setDraft((d) => ({ ...d, supplier_name: name }));
-      setSupplier(name);
-      setNewSupplierName("");
-      toast.success(res.success ?? "Tedarikçi oluşturuldu");
-      refresh();
-    });
+    // Yerel listeye ekle (DB tedarikçisi Ürün Kataloğu’ndan yönetilir)
+    setExtraSuppliers((prev) => (prev.includes(name) ? prev : [...prev, name]));
+    setDraft((d) => ({ ...d, supplier_name: name }));
+    setSupplier(name);
+    setNewSupplierName("");
+    toast.success(`Firma listesine eklendi: ${name}`);
   }
 
   if (tableMissing) {

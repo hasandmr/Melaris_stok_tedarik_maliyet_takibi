@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import type { StockMovementRow } from "@/lib/stock-queries";
 import type { ProductWithSupplier } from "@/lib/products";
 import { matchesFlexibleSearch } from "@/lib/search";
-import { saveOrderCorrectionsAction } from "@/app/actions/orders";
+import { runMutation } from "@/lib/client-mutation";
 import {
   formatDateTimeTR,
   formatMoneyTRY,
@@ -236,14 +236,17 @@ export function OrdersEditView({ movements, products }: Props) {
     }
 
     startTransition(async () => {
-      const res = await saveOrderCorrectionsAction({ deletes, updates, adds });
+      const res = await runMutation("saveOrderCorrections", {
+        deletes,
+        updates,
+        adds,
+      });
       if (res.error) {
         toast.error(res.error);
         return;
       }
       toast.success(res.success ?? "Kaydedildi");
-      router.push("/siparislerim");
-      router.refresh();
+      window.location.assign("/siparislerim");
     });
   }
 

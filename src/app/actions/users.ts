@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { safeRevalidate } from "@/lib/safe-revalidate";
 import { z } from "zod";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
@@ -62,7 +62,7 @@ export async function setUserStatusAction(
     after: data,
   });
 
-  revalidatePath("/kullanicilar");
+  safeRevalidate("/kullanicilar");
   return {
     success:
       status === "approved"
@@ -114,7 +114,7 @@ export async function setUserRoleAction(
     after: data,
   });
 
-  revalidatePath("/kullanicilar");
+  safeRevalidate("/kullanicilar");
   return {
     success:
       role === "admin"
@@ -164,7 +164,7 @@ export async function setUserActiveAction(
     after: data,
   });
 
-  revalidatePath("/kullanicilar");
+  safeRevalidate("/kullanicilar");
   return {
     success: isActive ? "Hesap aktifleştirildi." : "Hesap pasife alındı.",
   };
@@ -205,7 +205,7 @@ export async function deleteUserAction(userId: string): Promise<ActionState> {
   const { error } = await admin.auth.admin.deleteUser(userId);
   if (error) return { error: "Kullanıcı silinemedi." };
 
-  revalidatePath("/kullanicilar");
+  safeRevalidate("/kullanicilar");
   return { success: "Kullanıcı silindi." };
 }
 
@@ -280,6 +280,6 @@ export async function inviteUserAction(
     },
   });
 
-  revalidatePath("/kullanicilar");
+  safeRevalidate("/kullanicilar");
   return { success: "Kullanıcı oluşturuldu." };
 }

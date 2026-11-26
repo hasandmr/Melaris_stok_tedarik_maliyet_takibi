@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { safeRevalidate } from "@/lib/safe-revalidate";
 import { z } from "zod";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -302,10 +302,10 @@ export async function createStockMovementAction(
     });
 
     if (!rpcError) {
-      revalidatePath("/stok");
-      revalidatePath("/urunler");
-      revalidatePath("/dashboard");
-      revalidatePath("/raporlar");
+      safeRevalidate("/stok");
+      safeRevalidate("/urunler");
+      safeRevalidate("/dashboard");
+      safeRevalidate("/raporlar");
       return { success: "Stok hareketi kaydedildi." };
     }
 
@@ -331,10 +331,10 @@ export async function createStockMovementAction(
     };
   }
 
-  revalidatePath("/stok");
-  revalidatePath("/urunler");
-  revalidatePath("/dashboard");
-  revalidatePath("/raporlar");
+  safeRevalidate("/stok");
+  safeRevalidate("/urunler");
+  safeRevalidate("/dashboard");
+  safeRevalidate("/raporlar");
   return { success: "Stok hareketi kaydedildi." };
 }
 
@@ -362,10 +362,10 @@ export async function reverseStockMovementAction(
     });
 
     if (!rpcError) {
-      revalidatePath("/stok");
-      revalidatePath("/urunler");
-      revalidatePath("/dashboard");
-      revalidatePath("/raporlar");
+      safeRevalidate("/stok");
+      safeRevalidate("/urunler");
+      safeRevalidate("/dashboard");
+      safeRevalidate("/raporlar");
       return { success: "Ters kayıt oluşturuldu." };
     }
 
@@ -389,9 +389,9 @@ export async function reverseStockMovementAction(
     };
   }
 
-  revalidatePath("/stok");
-  revalidatePath("/urunler");
-  revalidatePath("/dashboard");
-  revalidatePath("/raporlar");
+  safeRevalidate("/stok");
+  safeRevalidate("/urunler");
+  safeRevalidate("/dashboard");
+  safeRevalidate("/raporlar");
   return { success: "Ters kayıt oluşturuldu." };
 }

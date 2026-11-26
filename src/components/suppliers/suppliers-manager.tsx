@@ -4,10 +4,10 @@ import { useActionState, useState, useTransition } from "react";
 import type { Supplier } from "@/types/database";
 import {
   createSupplierAction,
-  setSupplierActiveAction,
   updateSupplierAction,
   type ActionState,
 } from "@/app/actions/suppliers";
+import { runMutation } from "@/lib/client-mutation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -171,7 +171,15 @@ export function SuppliersManager({
                         disabled={pending}
                         onClick={() =>
                           startTransition(async () => {
-                            await setSupplierActiveAction(s.id, !s.is_active);
+                            const res = await runMutation("setSupplierActive", {
+                              id: s.id,
+                              active: !s.is_active,
+                            });
+                            if (res.error) {
+                              window.alert(res.error);
+                              return;
+                            }
+                            window.location.reload();
                           })
                         }
                       >

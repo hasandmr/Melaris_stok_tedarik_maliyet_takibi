@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { safeRevalidate } from "@/lib/safe-revalidate";
 import { z } from "zod";
 import { canAccessPanel, getCurrentProfile } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -18,7 +18,7 @@ const upsertSchema = z.object({
 });
 
 function revalidate() {
-  revalidatePath("/stok-takibi");
+  safeRevalidate("/stok-takibi");
 }
 
 function emptyToNull(value: string | null | undefined) {
