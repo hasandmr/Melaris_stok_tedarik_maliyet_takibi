@@ -1,15 +1,9 @@
 "use client";
 
-import { useActionState, useMemo, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { Supplier } from "@/types/database";
 import type { ProductWithSupplier } from "@/lib/products";
-import {
-  createProductAction,
-  updateProductAction,
-  updateQualityUnitPriceAction,
-  type ActionState,
-} from "@/app/actions/products";
 import { toast } from "sonner";
 import { runMutation } from "@/lib/client-mutation";
 import { matchesFlexibleSearch } from "@/lib/search";
@@ -34,9 +28,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useState } from "react";
 
-const initial: ActionState = {};
+function entries(fd: FormData) {
+  const o: Record<string, string> = {};
+  fd.forEach((v, k) => {
+    o[k] = String(v);
+  });
+  return o;
+}
 
 export function ProductsManager({
   products,
@@ -58,21 +57,27 @@ export function ProductsManager({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [createState, createAction, createPending] = useActionState(
-    createProductAction,
-    initial,
-  );
-  const [editState, editAction, editPending] = useActionState(
-    updateProductAction,
-    initial,
-  );
-  const [qualityState, qualityAction, qualityPending] = useActionState(
-    updateQualityUnitPriceAction,
-    initial,
-  );
+  const [formError, setFormError] = useState<string | null>(null);
+  const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [editing, setEditing] = useState<ProductWithSupplier | null>(null);
   const [pending, startTransition] = useTransition();
   const [localQ, setLocalQ] = useState(initialQuery);
+
+  function runForm(name: string, fd: FormData, reload = true) {
+    setFormError(null);
+    setFormSuccess(null);
+    startTransition(async () => {
+      const res = await runMutation(name, entries(fd));
+      if (res.error) {
+        setFormError(res.error);
+        toast.error(res.error);
+        return;
+      }
+      setFormSuccess(res.success ?? "Tamam");
+      toast.success(res.success ?? "Tamam");
+      if (reload) window.location.reload();
+    });
+  }
 
   const qualityCounts = (() => {
     const map = new Map<string, { count: number; unit: number | null }>();
@@ -129,19 +134,22 @@ export function ProductsManager({
             Seçilen kalitedeki tüm ürünlerin m² birim fiyatını tek seferde
             değiştirir; Total = m² × birim.
           </p>
-          {qualityState.error && (
+          {formError && (
             <Alert variant="destructive" className="mb-3">
-              <AlertDescription>{qualityState.error}</AlertDescription>
+              <AlertDescription>{formError}</AlertDescription>
             </Alert>
           )}
-          {qualityState.success && (
+          {formSuccess && (
             <Alert className="mb-3">
-              <AlertDescription>{qualityState.success}</AlertDescription>
+              <AlertDescription>{formSuccess}</AlertDescription>
             </Alert>
           )}
           <form
-            action={qualityAction}
             className="grid gap-3 md:grid-cols-[1fr_160px_auto]"
+            onSubmit={(e) => {
+              e.preventDefault();
+              runForm("updateQualityPrice", new FormData(e.currentTarget));
+            }}
           >
             <input type="hidden" name="supplier_id" value={initialSupplierId} />
             <div className="space-y-1.5">
@@ -173,8 +181,8 @@ export function ProductsManager({
               />
             </div>
             <div className="flex items-end">
-              <Button type="submit" disabled={qualityPending}>
-                {qualityPending ? "Güncelleniyor…" : "Kaliteyi Güncelle"}
+              <Button type="submit" disabled={pending}>
+                {pending ? "Güncelleniyor…" : "Kaliteyi Güncelle"}
               </Button>
             </div>
           </form>
@@ -220,17 +228,23 @@ export function ProductsManager({
       {isAdminUser && (
         <div className="rounded-xl border border-border bg-card p-4">
           <h2 className="mb-3 text-sm font-medium">Yeni ürün ekle</h2>
-          {createState.error && (
+          {formError && (
             <Alert variant="destructive" className="mb-3">
-              <AlertDescription>{createState.error}</AlertDescription>
+              <AlertDescription>{formError}</AlertDescription>
             </Alert>
           )}
-          {createState.success && (
+          {formSuccess && (
             <Alert className="mb-3">
-              <AlertDescription>{createState.success}</AlertDescription>
+              <AlertDescription>{formSuccess}</AlertDescription>
             </Alert>
           )}
-          <form action={createAction} className="grid gap-3 md:grid-cols-3">
+          <form
+            className="grid gap-3 md:grid-cols-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              runForm("createProduct", new FormData(e.currentTarget));
+            }}
+          >
             <div className="space-y-1.5 md:col-span-2">
               <Label htmlFor="name">Stok kodu / ürün adı</Label>
               <Input id="name" name="name" required placeholder="E104_bej_80X300" />
@@ -294,8 +308,8 @@ export function ProductsManager({
               <Input id="size_label" name="size_label" placeholder="80 x 300" />
             </div>
             <div className="md:col-span-3">
-              <Button type="submit" disabled={createPending}>
-                {createPending ? "Kaydediliyor…" : "Ürün ekle"}
+              <Button type="submit" disabled={pending}>
+                {pending ? "Kaydediliyor…" : "Ürün ekle"}
               </Button>
             </div>
           </form>
@@ -375,14 +389,21 @@ export function ProductsManager({
                           <DialogHeader>
                             <DialogTitle>Ürün düzenle</DialogTitle>
                           </DialogHeader>
-                          {editState.error && (
+                          {formError && (
                             <Alert variant="destructive">
-                              <AlertDescription>
-                                {editState.error}
-                              </AlertDescription>
+                              <AlertDescription>{formError}</AlertDescription>
                             </Alert>
                           )}
-                          <form action={editAction} className="grid gap-3">
+                          <form
+                            className="grid gap-3"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              runForm(
+                                "updateProduct",
+                                new FormData(e.currentTarget),
+                              );
+                            }}
+                          >
                             <input type="hidden" name="id" value={p.id} />
                             <div className="space-y-1.5">
                               <Label>Stok kodu</Label>
@@ -448,8 +469,8 @@ export function ProductsManager({
                                 defaultValue={p.size_label ?? ""}
                               />
                             </div>
-                            <Button type="submit" disabled={editPending}>
-                              {editPending ? "Kaydediliyor…" : "Kaydet"}
+                            <Button type="submit" disabled={pending}>
+                              {pending ? "Kaydediliyor…" : "Kaydet"}
                             </Button>
                           </form>
                         </DialogContent>

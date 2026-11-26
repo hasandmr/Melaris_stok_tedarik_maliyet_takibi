@@ -2,10 +2,10 @@
 
 import { useState, useTransition } from "react";
 import {
-  commitProductImportAction,
   previewProductImportAction,
   type ImportPreviewState,
 } from "@/app/actions/import-products";
+import { runMutation } from "@/lib/client-mutation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -180,15 +180,13 @@ export function ProductImportPanel() {
                   setResult(null);
                   setError(null);
                   startTransition(async () => {
-                    const res = await commitProductImportAction(
-                      JSON.stringify(preview.validRows),
+                    const res = await runMutation("commitImport", {
+                      rowsJson: JSON.stringify(preview.validRows),
                       confirmation,
-                    );
+                    });
                     if (res.error) setError(res.error);
                     else {
-                      setResult(
-                        `${res.success} Eklenen: ${res.inserted ?? 0}. Atlanan (mevcut): ${res.skippedExisting ?? 0}.`,
-                      );
+                      setResult(res.success ?? "Aktarım tamamlandı.");
                       setPreviewState(null);
                       setConfirmation("");
                     }

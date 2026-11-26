@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
 import type { ProductWithSupplier } from "@/lib/products";
 import type { Supplier } from "@/types/database";
 import {
@@ -11,10 +12,6 @@ import {
   type StockMovementType,
 } from "@/types/database";
 import type { StockMovementRow } from "@/lib/stock-queries";
-import {
-  createStockMovementAction,
-  type ActionState,
-} from "@/app/actions/stock";
 import { runMutation } from "@/lib/client-mutation";
 import { displayNote } from "@/lib/stock";
 import { formatDateTimeTR, formatMoneyTRY, formatNumberTR } from "@/lib/format";
@@ -32,8 +29,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-
-const initial: ActionState = {};
 
 export function StockManager({
   products,
@@ -54,10 +49,9 @@ export function StockManager({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [state, action, pending] = useActionState(
-    createStockMovementAction,
-    initial,
-  );
+  const [formError, setFormError] = useState<string | null>(null);
+  const [formSuccess, setFormSuccess] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
   const [productId, setProductId] = useState("");
   const [movementType, setMovementType] = useState<StockMovementType>("in");
   const [revPending, startRev] = useTransition();
@@ -97,17 +91,40 @@ export function StockManager({
     <div className="space-y-6">
       <div className="rounded-xl border border-border bg-card p-4">
         <h2 className="mb-3 text-sm font-medium">Yeni stok hareketi</h2>
-        {state.error && (
+        {formError && (
           <Alert variant="destructive" className="mb-3">
-            <AlertDescription>{state.error}</AlertDescription>
+            <AlertDescription>{formError}</AlertDescription>
           </Alert>
         )}
-        {state.success && (
+        {formSuccess && (
           <Alert className="mb-3">
-            <AlertDescription>{state.success}</AlertDescription>
+            <AlertDescription>{formSuccess}</AlertDescription>
           </Alert>
         )}
-        <form action={action} className="grid gap-3 md:grid-cols-3">
+        <form
+          className="grid gap-3 md:grid-cols-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const fd = new FormData(e.currentTarget);
+            const args: Record<string, string> = {};
+            fd.forEach((v, k) => {
+              args[k] = String(v);
+            });
+            setFormError(null);
+            setFormSuccess(null);
+            startTransition(async () => {
+              const res = await runMutation("createStockMovement", args);
+              if (res.error) {
+                setFormError(res.error);
+                toast.error(res.error);
+                return;
+              }
+              setFormSuccess(res.success ?? "Kaydedildi");
+              toast.success(res.success ?? "Kaydedildi");
+              window.location.reload();
+            });
+          }}
+        >
           <div className="space-y-1.5 md:col-span-2">
             <Label htmlFor="product_id">Ürün</Label>
             <select

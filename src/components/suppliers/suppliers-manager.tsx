@@ -1,12 +1,8 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
 import type { Supplier } from "@/types/database";
-import {
-  createSupplierAction,
-  updateSupplierAction,
-  type ActionState,
-} from "@/app/actions/suppliers";
 import { runMutation } from "@/lib/client-mutation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,8 +26,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-const initial: ActionState = {};
-
 export function SuppliersManager({
   suppliers,
   isAdminUser,
@@ -39,33 +33,62 @@ export function SuppliersManager({
   suppliers: Supplier[];
   isAdminUser: boolean;
 }) {
-  const [createState, createAction, createPending] = useActionState(
-    createSupplierAction,
-    initial,
-  );
-  const [editState, editAction, editPending] = useActionState(
-    updateSupplierAction,
-    initial,
-  );
   const [editing, setEditing] = useState<Supplier | null>(null);
   const [pending, startTransition] = useTransition();
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  function onCreate(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    setCreateError(null);
+    startTransition(async () => {
+      const res = await runMutation("createSupplier", {
+        name: String(fd.get("name") || ""),
+        notes: String(fd.get("notes") || "") || null,
+      });
+      if (res.error) {
+        setCreateError(res.error);
+        toast.error(res.error);
+        return;
+      }
+      toast.success(res.success ?? "Eklendi");
+      window.location.reload();
+    });
+  }
+
+  function onEdit(e: React.FormEvent<HTMLFormElement>, id: string) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    setEditError(null);
+    startTransition(async () => {
+      const res = await runMutation("updateSupplier", {
+        id,
+        name: String(fd.get("name") || ""),
+        notes: String(fd.get("notes") || "") || null,
+      });
+      if (res.error) {
+        setEditError(res.error);
+        toast.error(res.error);
+        return;
+      }
+      toast.success(res.success ?? "Güncellendi");
+      setEditing(null);
+      window.location.reload();
+    });
+  }
 
   return (
     <div className="space-y-6">
       {isAdminUser && (
         <div className="rounded-xl border border-border bg-card p-4">
           <h2 className="mb-3 text-sm font-medium">Yeni tedarikçi</h2>
-          {createState.error && (
+          {createError && (
             <Alert variant="destructive" className="mb-3">
-              <AlertDescription>{createState.error}</AlertDescription>
+              <AlertDescription>{createError}</AlertDescription>
             </Alert>
           )}
-          {createState.success && (
-            <Alert className="mb-3">
-              <AlertDescription>{createState.success}</AlertDescription>
-            </Alert>
-          )}
-          <form action={createAction} className="grid gap-3 sm:grid-cols-3">
+          <form onSubmit={onCreate} className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="name">Ad</Label>
               <Input id="name" name="name" required />
@@ -75,8 +98,8 @@ export function SuppliersManager({
               <Input id="notes" name="notes" />
             </div>
             <div className="sm:col-span-3">
-              <Button type="submit" disabled={createPending}>
-                {createPending ? "Kaydediliyor…" : "Ekle"}
+              <Button type="submit" disabled={pending}>
+                {pending ? "Kaydediliyor…" : "Ekle"}
               </Button>
             </div>
           </form>
@@ -116,7 +139,10 @@ export function SuppliersManager({
                     <TableCell className="space-x-2 text-right">
                       <Dialog
                         open={editing?.id === s.id}
-                        onOpenChange={(open) => setEditing(open ? s : null)}
+                        onOpenChange={(open) => {
+                          setEditing(open ? s : null);
+                          setEditError(null);
+                        }}
                       >
                         <DialogTrigger
                           render={<Button variant="outline" size="sm" />}
@@ -127,21 +153,15 @@ export function SuppliersManager({
                           <DialogHeader>
                             <DialogTitle>Tedarikçi düzenle</DialogTitle>
                           </DialogHeader>
-                          {editState.error && (
+                          {editError && (
                             <Alert variant="destructive">
-                              <AlertDescription>
-                                {editState.error}
-                              </AlertDescription>
+                              <AlertDescription>{editError}</AlertDescription>
                             </Alert>
                           )}
                           <form
-                            action={editAction}
                             className="space-y-3"
-                            onSubmit={() => {
-                              /* keep open until success handled via refresh */
-                            }}
+                            onSubmit={(e) => onEdit(e, s.id)}
                           >
-                            <input type="hidden" name="id" value={s.id} />
                             <div className="space-y-1.5">
                               <Label htmlFor={`edit-name-${s.id}`}>Ad</Label>
                               <Input
@@ -159,8 +179,8 @@ export function SuppliersManager({
                                 defaultValue={s.notes ?? ""}
                               />
                             </div>
-                            <Button type="submit" disabled={editPending}>
-                              {editPending ? "Kaydediliyor…" : "Kaydet"}
+                            <Button type="submit" disabled={pending}>
+                              {pending ? "Kaydediliyor…" : "Kaydet"}
                             </Button>
                           </form>
                         </DialogContent>
@@ -176,9 +196,10 @@ export function SuppliersManager({
                               active: !s.is_active,
                             });
                             if (res.error) {
-                              window.alert(res.error);
+                              toast.error(res.error);
                               return;
                             }
+                            toast.success(res.success ?? "Güncellendi");
                             window.location.reload();
                           })
                         }

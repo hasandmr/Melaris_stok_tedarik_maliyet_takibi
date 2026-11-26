@@ -1,18 +1,14 @@
 "use client";
 
-import { useActionState } from "react";
-import {
-  createSupplierAction,
-  type ActionState,
-} from "@/app/actions/suppliers";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+import { runMutation } from "@/lib/client-mutation";
 import type { SupplierTile } from "@/components/catalog/supplier-picker";
 import { SupplierPicker } from "@/components/catalog/supplier-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-
-const initial: ActionState = {};
 
 export function KatalogSupplierHub({
   suppliers,
@@ -21,10 +17,36 @@ export function KatalogSupplierHub({
   suppliers: SupplierTile[];
   isAdminUser: boolean;
 }) {
-  const [createState, createAction, createPending] = useActionState(
-    createSupplierAction,
-    initial,
-  );
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [notes, setNotes] = useState("");
+
+  function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setError("Tedarikçi adı gerekli");
+      return;
+    }
+    startTransition(async () => {
+      const res = await runMutation("createSupplier", {
+        name: trimmed,
+        notes: notes.trim() || null,
+      });
+      if (res.error) {
+        setError(res.error);
+        toast.error(res.error);
+        return;
+      }
+      toast.success(res.success ?? "Tedarikçi eklendi");
+      setName("");
+      setNotes("");
+      // Listeyi yenile — RSC refresh E80 riski; tam sayfa güvenli
+      window.location.reload();
+    });
+  }
 
   return (
     <div className="space-y-6">
@@ -38,28 +60,36 @@ export function KatalogSupplierHub({
       {isAdminUser && (
         <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
           <h2 className="mb-3 text-sm font-semibold">Yeni tedarikçi ekle</h2>
-          {createState.error && (
+          {error && (
             <Alert variant="destructive" className="mb-3">
-              <AlertDescription>{createState.error}</AlertDescription>
+              <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          {createState.success && (
-            <Alert className="mb-3">
-              <AlertDescription>{createState.success}</AlertDescription>
-            </Alert>
-          )}
-          <form action={createAction} className="grid gap-3 sm:grid-cols-3">
+          <form onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="name">Ad</Label>
-              <Input id="name" name="name" required placeholder="Örn. Puffony" />
+              <Input
+                id="name"
+                name="name"
+                required
+                placeholder="Örn. Puffony"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="notes">Not</Label>
-              <Input id="notes" name="notes" placeholder="İsteğe bağlı" />
+              <Input
+                id="notes"
+                name="notes"
+                placeholder="İsteğe bağlı"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
             </div>
             <div className="sm:col-span-3">
-              <Button type="submit" disabled={createPending}>
-                {createPending ? "Ekleniyor…" : "Tedarikçi Ekle"}
+              <Button type="submit" disabled={pending}>
+                {pending ? "Ekleniyor…" : "Tedarikçi Ekle"}
               </Button>
             </div>
           </form>

@@ -13,15 +13,29 @@ import {
   saveReturnTrackingAction,
   toggleReturnFlagsAction,
 } from "@/app/actions/returns";
-import { reverseStockMovementAction } from "@/app/actions/stock";
-import { setProductActiveAction } from "@/app/actions/products";
-import { setSupplierActiveAction } from "@/app/actions/suppliers";
+import {
+  createStockMovementAction,
+  reverseStockMovementAction,
+} from "@/app/actions/stock";
+import {
+  createProductAction,
+  setProductActiveAction,
+  updateProductAction,
+  updateQualityUnitPriceAction,
+} from "@/app/actions/products";
+import {
+  createSupplierAction,
+  setSupplierActiveAction,
+  updateSupplierAction,
+} from "@/app/actions/suppliers";
 import {
   deleteUserAction,
+  inviteUserAction,
   setUserActiveAction,
   setUserRoleAction,
   setUserStatusAction,
 } from "@/app/actions/users";
+import { commitProductImportAction } from "@/app/actions/import-products";
 
 type Result = { error?: string; success?: string };
 type Handler = (args: unknown) => Promise<Result>;
@@ -30,6 +44,15 @@ function obj(args: unknown): Record<string, unknown> {
   return args && typeof args === "object"
     ? (args as Record<string, unknown>)
     : {};
+}
+
+function toFormData(args: unknown) {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(obj(args))) {
+    if (v == null) continue;
+    fd.set(k, String(v));
+  }
+  return fd;
 }
 
 const handlers: Record<string, Handler> = {
@@ -52,14 +75,22 @@ const handlers: Record<string, Handler> = {
     deleteReturnTrackingAction(String(obj(args).id ?? "")),
   reverseStockMovement: (args) =>
     reverseStockMovementAction(String(obj(args).id ?? "")),
+  createStockMovement: (args) => createStockMovementAction({}, toFormData(args)),
   setProductActive: (args) => {
     const a = obj(args);
     return setProductActiveAction(String(a.id ?? ""), Boolean(a.active));
   },
+  createProduct: (args) => createProductAction({}, toFormData(args)),
+  updateProduct: (args) => updateProductAction({}, toFormData(args)),
+  updateQualityPrice: (args) =>
+    updateQualityUnitPriceAction({}, toFormData(args)),
+  createSupplier: (args) => createSupplierAction({}, toFormData(args)),
+  updateSupplier: (args) => updateSupplierAction({}, toFormData(args)),
   setSupplierActive: (args) => {
     const a = obj(args);
     return setSupplierActiveAction(String(a.id ?? ""), Boolean(a.active));
   },
+  inviteUser: (args) => inviteUserAction({}, toFormData(args)),
   setUserStatus: (args) => {
     const a = obj(args);
     return setUserStatusAction(
@@ -76,6 +107,13 @@ const handlers: Record<string, Handler> = {
     return setUserActiveAction(String(a.id ?? ""), Boolean(a.active));
   },
   deleteUser: (args) => deleteUserAction(String(obj(args).id ?? "")),
+  commitImport: (args) => {
+    const a = obj(args);
+    return commitProductImportAction(
+      String(a.rowsJson ?? "[]"),
+      String(a.confirmation ?? ""),
+    );
+  },
 };
 
 export async function POST(request: Request) {

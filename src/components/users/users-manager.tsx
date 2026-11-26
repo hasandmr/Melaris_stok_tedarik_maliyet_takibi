@@ -1,9 +1,8 @@
 "use client";
 
-import { useActionState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import type { Profile } from "@/types/database";
-import { inviteUserAction, type ActionState } from "@/app/actions/users";
 import { runMutation } from "@/lib/client-mutation";
 import { isPrimaryOwner } from "@/lib/primary-owner";
 import { formatDateTimeTR } from "@/lib/format";
@@ -31,8 +30,6 @@ async function runMut(name: string, args: unknown) {
   return res;
 }
 
-const initial: ActionState = {};
-
 export function UsersManager({
   users,
   currentUserId,
@@ -40,11 +37,10 @@ export function UsersManager({
   users: Profile[];
   currentUserId: string;
 }) {
-  const [inviteState, inviteAction, invitePending] = useActionState(
-    inviteUserAction,
-    initial,
-  );
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [invitePending, setInvitePending] = useState(false);
 
   return (
     <div className="space-y-6">
@@ -53,17 +49,42 @@ export function UsersManager({
         <p className="mb-3 text-sm text-muted-foreground">
           Tercihen buradan ekleyin. Açık kayıt başvurusu varsa onay bekler.
         </p>
-        {inviteState.error && (
+        {inviteError && (
           <Alert variant="destructive" className="mb-3">
-            <AlertDescription>{inviteState.error}</AlertDescription>
+            <AlertDescription>{inviteError}</AlertDescription>
           </Alert>
         )}
-        {inviteState.success && (
+        {inviteSuccess && (
           <Alert className="mb-3">
-            <AlertDescription>{inviteState.success}</AlertDescription>
+            <AlertDescription>{inviteSuccess}</AlertDescription>
           </Alert>
         )}
-        <form action={inviteAction} className="grid gap-3 md:grid-cols-2">
+        <form
+          className="grid gap-3 md:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const fd = new FormData(e.currentTarget);
+            const args: Record<string, string> = {};
+            fd.forEach((v, k) => {
+              args[k] = String(v);
+            });
+            setInviteError(null);
+            setInviteSuccess(null);
+            setInvitePending(true);
+            startTransition(async () => {
+              const res = await runMutation("inviteUser", args);
+              setInvitePending(false);
+              if (res.error) {
+                setInviteError(res.error);
+                toast.error(res.error);
+                return;
+              }
+              setInviteSuccess(res.success ?? "Oluşturuldu");
+              toast.success(res.success ?? "Oluşturuldu");
+              window.location.reload();
+            });
+          }}
+        >
           <div className="space-y-1.5">
             <Label htmlFor="fullName">Ad soyad</Label>
             <Input id="fullName" name="fullName" required />
