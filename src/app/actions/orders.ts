@@ -16,7 +16,10 @@ const itemSchema = z.object({
 
 const placeSchema = z.object({
   note: z.string().trim().max(500).optional().nullable(),
-  items: z.array(itemSchema).min(1, "Sepet boş"),
+  items: z
+    .array(itemSchema)
+    .min(1, "Sepet boş")
+    .max(200, "Sepette en fazla 200 kalem olabilir"),
 });
 
 function isStockRpcMissing(error: { message?: string; code?: string } | null) {

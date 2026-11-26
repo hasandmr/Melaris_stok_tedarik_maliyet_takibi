@@ -1,8 +1,18 @@
 import { NextResponse } from "next/server";
 
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function page(error?: string) {
-  const err = error
-    ? `<p style="color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;padding:10px 12px;border-radius:8px;margin:0 0 16px;font-size:14px">${error}</p>`
+  const safe = error ? escapeHtml(error).slice(0, 300) : "";
+  const err = safe
+    ? `<p style="color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;padding:10px 12px;border-radius:8px;margin:0 0 16px;font-size:14px">${safe}</p>`
     : "";
   const html = `<!DOCTYPE html>
 <html lang="tr">

@@ -15,8 +15,22 @@ function redirectWithError(request: Request, message: string) {
   return NextResponse.redirect(url, 303);
 }
 
+function sameOrigin(request: Request) {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  try {
+    return new URL(origin).origin === new URL(request.url).origin;
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(request: Request) {
   try {
+    if (!sameOrigin(request)) {
+      return redirectWithError(request, "Geçersiz istek kaynağı.");
+    }
+
     if (!isSupabaseConfigured()) {
       return redirectWithError(
         request,
