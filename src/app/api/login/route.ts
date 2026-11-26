@@ -15,19 +15,16 @@ function redirectWithError(request: Request, message: string) {
   return NextResponse.redirect(url, 303);
 }
 
-function sameOrigin(request: Request) {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-  try {
-    return new URL(origin).origin === new URL(request.url).origin;
-  } catch {
-    return false;
-  }
+/** CSRF: yalnızca açık cross-site istekleri reddet (Cursor proxy Origin’i bozabiliyor). */
+function isAllowedRequest(request: Request) {
+  const site = request.headers.get("sec-fetch-site");
+  if (site === "cross-site") return false;
+  return true;
 }
 
 export async function POST(request: Request) {
   try {
-    if (!sameOrigin(request)) {
+    if (!isAllowedRequest(request)) {
       return redirectWithError(request, "Geçersiz istek kaynağı.");
     }
 
