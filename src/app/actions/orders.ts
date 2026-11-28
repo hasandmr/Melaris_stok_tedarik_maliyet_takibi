@@ -28,30 +28,14 @@ const placeSchema = z.object({
     .max(200, "Sepette en fazla 200 kalem olabilir"),
 });
 
-/** RPC yoksa veya canlı şemada stock_effect eksikse doğrudan insert’e düş. */
-function shouldFallbackFromStockRpc(error: {
-  message?: string;
-  code?: string;
-} | null) {
-  if (!error) return false;
-  const msg = (error.message ?? "").toLowerCase();
-  const code = (error.code ?? "").toUpperCase();
-  if (code === "PGRST202" || code === "42883" || code === "PGRST204") {
-    return true;
-  }
-  return (
-    msg.includes("could not find the function") ||
-    (msg.includes("apply_stock_movement") && msg.includes("does not exist")) ||
-    msg.includes("stock_effect") ||
-    (msg.includes("schema cache") && msg.includes("stock_movements"))
-  );
-}
-
 function isMissingCustomerNameColumn(message?: string) {
   return /customer_name/i.test(message ?? "");
 }
 
-/** Canlı DB’de stock_effect / customer_name kolonu olmayabilir — yoksa sade kayıt yaz. */
+/**
+ * Depo girişi — yalnızca temel kolonlar.
+ * stock_effect / customer_name canlı şemada olmayabilir; müşteri adı note’ta zaten var.
+ */
 async function insertStockIn(params: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   admin: any;
@@ -85,64 +69,26 @@ async function insertStockIn(params: {
     created_by: params.userId,
   };
 
-  const withExtras = {
-    ...base,
-    stock_effect: params.quantity,
-    ...(customerName ? { customer_name: customerName } : {}),
-  };
-
+  // Önce sade kayıt (stock_effect gönderme — şema cache hatasını tetikler)
   let { data: created, error } = await params.admin
     .from("stock_movements")
-    .insert(withExtras)
+    .insert(base)
     .select("id")
     .single();
 
-  if (
-    error &&
-    (/stock_effect/i.test(error.message ?? "") ||
-      isMissingCustomerNameColumn(error.message))
-  ) {
-    const fallback = {
-      ...base,
-      ...(/stock_effect/i.test(error.message ?? "")
-        ? {}
-        : { stock_effect: params.quantity }),
-      ...(isMissingCustomerNameColumn(error.message)
-        ? {}
-        : customerName
-          ? { customer_name: customerName }
-          : {}),
-    };
-    ({ data: created, error } = await params.admin
-      .from("stock_movements")
-      .insert(
-        /stock_effect/i.test(error.message ?? "") &&
-          isMissingCustomerNameColumn(error.message)
-          ? base
-          : fallback,
-      )
-      .select("id")
-      .single());
-  }
-
-  // Hâlâ hata ve customer_name kaynaklıysa sade base dene
-  if (error && isMissingCustomerNameColumn(error.message)) {
-    ({ data: created, error } = await params.admin
-      .from("stock_movements")
-      .insert({ ...base, stock_effect: params.quantity })
-      .select("id")
-      .single());
-    if (error && /stock_effect/i.test(error.message ?? "")) {
-      ({ data: created, error } = await params.admin
-        .from("stock_movements")
-        .insert(base)
-        .select("id")
-        .single());
-    }
-  }
-
   if (error || !created) {
     return { error: error?.message ?? "Kayıt yazılamadı" };
+  }
+
+  // Opsiyonel kolonlar varsa sessizce doldur
+  if (customerName) {
+    const { error: patchErr } = await params.admin
+      .from("stock_movements")
+      .update({ customer_name: customerName })
+      .eq("id", created.id);
+    if (patchErr && !isMissingCustomerNameColumn(patchErr.message)) {
+      /* not yeterli; kolon yoksa yok say */
+    }
   }
 
   const newStock = Number(params.product.stock_qty) + params.quantity;
@@ -158,23 +104,6 @@ async function insertStockIn(params: {
   }
 
   return { id: created.id as string };
-}
-
-/** RPC sonrası customer_name kolonunu doldur (yoksa sessizce geç). */
-async function patchCustomerName(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  admin: any,
-  movementId: string,
-  customerName: string,
-) {
-  if (!customerName) return;
-  const { error } = await admin
-    .from("stock_movements")
-    .update({ customer_name: customerName })
-    .eq("id", movementId);
-  if (error && !isMissingCustomerNameColumn(error.message)) {
-    /* kolon yoksa veya RLS — not zaten müşteriyi tutuyor */
-  }
 }
 
 export async function placeOrderAction(input: {
@@ -211,13 +140,11 @@ export async function placeOrderAction(input: {
 
     const { createClient } = await import("@/lib/supabase/server");
     const { createAdminClientSafe } = await import("@/lib/supabase/admin");
-    const supabase = await createClient();
-    const admin = createAdminClientSafe() ?? supabase;
+    const userClient = await createClient();
+    const admin = createAdminClientSafe() ?? userClient;
 
     let ok = 0;
     const errors: string[] = [];
-    /** Bir kez stock_effect/RPC şema hatası görülürse sonraki kalemlerde RPC atlanır. */
-    let skipRpc = false;
 
     for (const item of parsed.data.items) {
       const customerName = normalizeCustomerName(item.customerName);
@@ -245,41 +172,8 @@ export async function placeOrderAction(input: {
         productName: product.name,
       });
 
-      if (!skipRpc) {
-        // Önce RPC (migration uygulandıysa)
-        const { data: rpcRow, error: rpcError } = await supabase.rpc(
-          "apply_stock_movement",
-          {
-            p_product_id: product.id,
-            p_movement_type: "in",
-            p_quantity: item.quantity,
-            p_unit_price: unitPrice,
-            p_note: note,
-            p_moved_at: movedAt,
-            p_reverses_movement_id: null,
-            p_adjustment_sign: 1,
-          },
-        );
-
-        if (!rpcError) {
-          const movementId =
-            rpcRow && typeof rpcRow === "object" && "id" in rpcRow
-              ? String((rpcRow as { id: string }).id)
-              : null;
-          if (movementId) {
-            await patchCustomerName(admin, movementId, customerName);
-          }
-          ok += 1;
-          continue;
-        }
-
-        if (!shouldFallbackFromStockRpc(rpcError)) {
-          errors.push(`${product.name}: ${rpcError.message}`);
-          continue;
-        }
-        skipRpc = true;
-      }
-
+      // apply_stock_movement RPC stock_effect ister; canlı şemada yok.
+      // Sipariş yalnızca temel kolonlarla yazılır (müşteri adı note’ta).
       const written = await insertStockIn({
         admin,
         product: {
@@ -534,40 +428,25 @@ export async function saveOrderCorrectionsAction(input: {
     const total = Math.round(u.quantity * u.unitPrice * 100) / 100;
     const customerName = normalizeCustomerName(u.customerName);
     const note = rewriteNoteCustomer(u.note, customerName);
+    // stock_effect / customer_name gönderme — canlı şemada olmayabilir
     const patch: Record<string, unknown> = {
       quantity: u.quantity,
       unit_price: u.unitPrice,
       total_amount: total,
       note,
       moved_at: movedAt,
-      ...(customerName ? { customer_name: customerName } : { customer_name: null }),
     };
     let { error: mErr } = await admin
       .from("stock_movements")
-      .update({ ...patch, stock_effect: u.quantity })
+      .update(patch)
       .eq("id", u.id);
-    if (
-      mErr &&
-      (/stock_effect/i.test(mErr.message ?? "") ||
-        isMissingCustomerNameColumn(mErr.message))
-    ) {
-      const { customer_name: _cn, ...patchNoCustomer } = patch;
-      void _cn;
-      const retryPatch = isMissingCustomerNameColumn(mErr.message)
-        ? patchNoCustomer
-        : patch;
-      const withEffect = /stock_effect/i.test(mErr.message ?? "")
-        ? retryPatch
-        : { ...retryPatch, stock_effect: u.quantity };
-      ({ error: mErr } = await admin
+    if (!mErr && customerName) {
+      const { error: cnErr } = await admin
         .from("stock_movements")
-        .update(withEffect)
-        .eq("id", u.id));
-      if (mErr && /stock_effect/i.test(mErr.message ?? "")) {
-        ({ error: mErr } = await admin
-          .from("stock_movements")
-          .update(retryPatch)
-          .eq("id", u.id));
+        .update({ customer_name: customerName })
+        .eq("id", u.id);
+      if (cnErr && !isMissingCustomerNameColumn(cnErr.message)) {
+        /* not yeterli */
       }
     }
     if (mErr) {
