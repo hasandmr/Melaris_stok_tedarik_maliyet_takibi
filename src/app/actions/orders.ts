@@ -28,14 +28,22 @@ const placeSchema = z.object({
     .max(200, "Sepette en fazla 200 kalem olabilir"),
 });
 
-function isStockRpcMissing(error: { message?: string; code?: string } | null) {
+/** RPC yoksa veya canlı şemada stock_effect eksikse doğrudan insert’e düş. */
+function shouldFallbackFromStockRpc(error: {
+  message?: string;
+  code?: string;
+} | null) {
   if (!error) return false;
   const msg = (error.message ?? "").toLowerCase();
   const code = (error.code ?? "").toUpperCase();
-  if (code === "PGRST202" || code === "42883") return true;
+  if (code === "PGRST202" || code === "42883" || code === "PGRST204") {
+    return true;
+  }
   return (
     msg.includes("could not find the function") ||
-    (msg.includes("apply_stock_movement") && msg.includes("does not exist"))
+    (msg.includes("apply_stock_movement") && msg.includes("does not exist")) ||
+    msg.includes("stock_effect") ||
+    (msg.includes("schema cache") && msg.includes("stock_movements"))
   );
 }
 
@@ -208,6 +216,8 @@ export async function placeOrderAction(input: {
 
     let ok = 0;
     const errors: string[] = [];
+    /** Bir kez stock_effect/RPC şema hatası görülürse sonraki kalemlerde RPC atlanır. */
+    let skipRpc = false;
 
     for (const item of parsed.data.items) {
       const customerName = normalizeCustomerName(item.customerName);
@@ -235,36 +245,39 @@ export async function placeOrderAction(input: {
         productName: product.name,
       });
 
-      // Önce RPC (migration uygulandıysa)
-      const { data: rpcRow, error: rpcError } = await supabase.rpc(
-        "apply_stock_movement",
-        {
-          p_product_id: product.id,
-          p_movement_type: "in",
-          p_quantity: item.quantity,
-          p_unit_price: unitPrice,
-          p_note: note,
-          p_moved_at: movedAt,
-          p_reverses_movement_id: null,
-          p_adjustment_sign: 1,
-        },
-      );
+      if (!skipRpc) {
+        // Önce RPC (migration uygulandıysa)
+        const { data: rpcRow, error: rpcError } = await supabase.rpc(
+          "apply_stock_movement",
+          {
+            p_product_id: product.id,
+            p_movement_type: "in",
+            p_quantity: item.quantity,
+            p_unit_price: unitPrice,
+            p_note: note,
+            p_moved_at: movedAt,
+            p_reverses_movement_id: null,
+            p_adjustment_sign: 1,
+          },
+        );
 
-      if (!rpcError) {
-        const movementId =
-          rpcRow && typeof rpcRow === "object" && "id" in rpcRow
-            ? String((rpcRow as { id: string }).id)
-            : null;
-        if (movementId) {
-          await patchCustomerName(admin, movementId, customerName);
+        if (!rpcError) {
+          const movementId =
+            rpcRow && typeof rpcRow === "object" && "id" in rpcRow
+              ? String((rpcRow as { id: string }).id)
+              : null;
+          if (movementId) {
+            await patchCustomerName(admin, movementId, customerName);
+          }
+          ok += 1;
+          continue;
         }
-        ok += 1;
-        continue;
-      }
 
-      if (!isStockRpcMissing(rpcError)) {
-        errors.push(`${product.name}: ${rpcError.message}`);
-        continue;
+        if (!shouldFallbackFromStockRpc(rpcError)) {
+          errors.push(`${product.name}: ${rpcError.message}`);
+          continue;
+        }
+        skipRpc = true;
       }
 
       const written = await insertStockIn({

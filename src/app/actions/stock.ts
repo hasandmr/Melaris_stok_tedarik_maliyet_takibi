@@ -13,16 +13,20 @@ import type { StockMovementType } from "@/types/database";
 
 export type ActionState = { error?: string; success?: string };
 
-/** Yalnızca RPC hiç yoksa service-role yedek; yetki hatalarında asla. */
+/** RPC yoksa veya stock_effect şema hatasında service-role yedek; yetki hatalarında asla. */
 function isStockRpcMissing(error: { message?: string; code?: string } | null) {
   if (!error) return false;
   const msg = (error.message ?? "").toLowerCase();
   const code = (error.code ?? "").toUpperCase();
-  if (code === "PGRST202" || code === "42883") return true;
+  if (code === "PGRST202" || code === "42883" || code === "PGRST204") {
+    return true;
+  }
   return (
     msg.includes("could not find the function") ||
     msg.includes("function public.apply_stock_movement") ||
-    (msg.includes("apply_stock_movement") && msg.includes("does not exist"))
+    (msg.includes("apply_stock_movement") && msg.includes("does not exist")) ||
+    msg.includes("stock_effect") ||
+    (msg.includes("schema cache") && msg.includes("stock_movements"))
   );
 }
 
