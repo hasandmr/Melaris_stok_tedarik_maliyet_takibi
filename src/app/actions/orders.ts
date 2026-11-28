@@ -70,7 +70,7 @@ async function insertStockIn(params: {
   };
 
   // Önce sade kayıt (stock_effect gönderme — şema cache hatasını tetikler)
-  let { data: created, error } = await params.admin
+  const { data: created, error } = await params.admin
     .from("stock_movements")
     .insert(base)
     .select("id")
@@ -436,7 +436,7 @@ export async function saveOrderCorrectionsAction(input: {
       note,
       moved_at: movedAt,
     };
-    let { error: mErr } = await admin
+    const { error: mErr } = await admin
       .from("stock_movements")
       .update(patch)
       .eq("id", u.id);
