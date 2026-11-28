@@ -1,4 +1,5 @@
 import { formatInTimeZone } from "date-fns-tz";
+import { resolveCustomerName } from "@/lib/customer-name";
 import type { StockMovementRow } from "@/lib/stock-queries";
 
 const TZ = "Europe/Istanbul";
@@ -25,6 +26,7 @@ export type ReportRow = {
   movementType: string;
   userName: string;
   note: string | null;
+  customerName: string;
 };
 
 export type DayGroup = {
@@ -132,6 +134,7 @@ export function toReportRows(movements: StockMovementRow[]): ReportRow[] {
       movementType: m.movement_type,
       userName: m.profiles?.full_name ?? "—",
       note: m.note,
+      customerName: resolveCustomerName(m),
     };
   });
 }

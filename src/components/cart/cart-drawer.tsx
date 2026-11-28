@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { useCart } from "@/lib/cart";
+import { normalizeCustomerName } from "@/lib/customer-name";
 import { runMutation } from "@/lib/client-mutation";
 import { formatMoneyTRY, formatNumberTR } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -18,12 +19,28 @@ import {
 } from "@/components/ui/sheet";
 
 export function CartDrawer() {
-  const { items, total, open, setOpen, setQty, removeItem, clear, count } =
-    useCart();
+  const {
+    items,
+    total,
+    open,
+    setOpen,
+    setQty,
+    setCustomerName,
+    removeItem,
+    clear,
+    count,
+  } = useCart();
   const [note, setNote] = useState("");
   const [pending, startTransition] = useTransition();
 
   function submit() {
+    const missing = items.find(
+      (i) => !normalizeCustomerName(i.customerName),
+    );
+    if (missing) {
+      toast.error(`“${missing.name}” için ad soyad girin.`);
+      return;
+    }
     startTransition(async () => {
       const data = await runMutation("placeOrder", {
         note,
@@ -32,6 +49,7 @@ export function CartDrawer() {
           quantity: i.quantity,
           unitPrice: i.unitPrice,
           name: i.name,
+          customerName: normalizeCustomerName(i.customerName),
         })),
       });
       if (data.error) {
@@ -64,26 +82,43 @@ export function CartDrawer() {
         <div className="flex-1 overflow-y-auto p-4">
           {items.length === 0 ? (
             <p className="py-10 text-center text-sm text-muted-foreground">
-              Ürün eklemek için katalogdan “Ekle”ye basın.
+              Ürün eklemek için satın almadan “Ekle”ye basın.
             </p>
           ) : (
             <ul className="space-y-3">
               {items.map((i) => (
                 <li
-                  key={i.productId}
+                  key={i.lineId}
                   className="rounded-xl border border-border bg-card p-3"
                 >
                   <p className="text-sm font-medium leading-snug">{i.name}</p>
                   <p className="text-xs text-muted-foreground">
                     {i.supplierName} · {formatMoneyTRY(i.unitPrice)}
                   </p>
+                  <div className="mt-2 space-y-1.5">
+                    <Label
+                      htmlFor={`cust-${i.lineId}`}
+                      className="text-xs text-muted-foreground"
+                    >
+                      Ad soyad (kim adına)
+                    </Label>
+                    <Input
+                      id={`cust-${i.lineId}`}
+                      value={i.customerName}
+                      onChange={(e) =>
+                        setCustomerName(i.lineId, e.target.value)
+                      }
+                      placeholder="Örn. Ayşe Yılmaz"
+                      className="h-8"
+                    />
+                  </div>
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <Button
                         type="button"
                         size="icon-sm"
                         variant="outline"
-                        onClick={() => setQty(i.productId, i.quantity - 1)}
+                        onClick={() => setQty(i.lineId, i.quantity - 1)}
                       >
                         −
                       </Button>
@@ -94,7 +129,7 @@ export function CartDrawer() {
                         type="button"
                         size="icon-sm"
                         variant="outline"
-                        onClick={() => setQty(i.productId, i.quantity + 1)}
+                        onClick={() => setQty(i.lineId, i.quantity + 1)}
                       >
                         +
                       </Button>
@@ -107,7 +142,7 @@ export function CartDrawer() {
                         type="button"
                         size="sm"
                         variant="ghost"
-                        onClick={() => removeItem(i.productId)}
+                        onClick={() => removeItem(i.lineId)}
                       >
                         Sil
                       </Button>

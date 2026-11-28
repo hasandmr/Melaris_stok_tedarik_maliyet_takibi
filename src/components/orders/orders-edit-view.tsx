@@ -8,6 +8,7 @@ import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { StockMovementRow } from "@/lib/stock-queries";
 import type { ProductWithSupplier } from "@/lib/products";
+import { resolveCustomerName } from "@/lib/customer-name";
 import { matchesFlexibleSearch } from "@/lib/search";
 import { runMutation } from "@/lib/client-mutation";
 import {
@@ -31,6 +32,7 @@ type EditLine = {
   quantity: number;
   unitPrice: number;
   note: string;
+  customerName: string;
   movedAt: string;
   deleted: boolean;
 };
@@ -73,6 +75,7 @@ function movementToLine(m: StockMovementRow): EditLine {
     quantity: Number(m.quantity) || 0,
     unitPrice: Number(m.unit_price) || 0,
     note: m.note ?? "",
+    customerName: resolveCustomerName(m),
     movedAt: m.moved_at,
     deleted: false,
   };
@@ -87,6 +90,7 @@ export function OrdersEditView({ movements, products }: Props) {
   const [productQuery, setProductQuery] = useState("");
   const [addProductId, setAddProductId] = useState("");
   const [addQty, setAddQty] = useState("1");
+  const [addCustomerName, setAddCustomerName] = useState("");
   const [addDay, setAddDay] = useState(
     formatInTimeZone(new Date(), TZ, "yyyy-MM-dd"),
   );
@@ -166,6 +170,7 @@ export function OrdersEditView({ movements, products }: Props) {
         quantity: qty,
         unitPrice: Number(product.purchase_price) || 0,
         note: "",
+        customerName: addCustomerName.trim(),
         movedAt,
         deleted: false,
       },
@@ -174,6 +179,7 @@ export function OrdersEditView({ movements, products }: Props) {
     setAddProductId("");
     setProductQuery("");
     setAddQty("1");
+    setAddCustomerName("");
     toast.success("Kalem eklendi — kaydetmeyi unutmayın");
   }
 
@@ -184,6 +190,7 @@ export function OrdersEditView({ movements, products }: Props) {
       quantity: number;
       unitPrice: number;
       note: string | null;
+      customerName: string | null;
       movedAt: string;
     }> = [];
     const adds: Array<{
@@ -191,6 +198,7 @@ export function OrdersEditView({ movements, products }: Props) {
       quantity: number;
       unitPrice: number;
       note: string | null;
+      customerName: string | null;
       movedAt: string;
     }> = [];
 
@@ -205,6 +213,7 @@ export function OrdersEditView({ movements, products }: Props) {
           quantity: line.quantity,
           unitPrice: line.unitPrice,
           note: line.note.trim() || null,
+          customerName: line.customerName.trim() || null,
           movedAt: line.movedAt,
         });
         continue;
@@ -214,10 +223,13 @@ export function OrdersEditView({ movements, products }: Props) {
       if (!orig) continue;
       const note = line.note.trim() || null;
       const origNote = orig.note.trim() || null;
+      const customerName = line.customerName.trim() || null;
+      const origCustomer = orig.customerName.trim() || null;
       if (
         line.quantity !== orig.quantity ||
         line.unitPrice !== orig.unitPrice ||
         note !== origNote ||
+        customerName !== origCustomer ||
         line.movedAt !== orig.movedAt
       ) {
         updates.push({
@@ -225,6 +237,7 @@ export function OrdersEditView({ movements, products }: Props) {
           quantity: line.quantity,
           unitPrice: line.unitPrice,
           note,
+          customerName,
           movedAt: line.movedAt,
         });
       }
@@ -274,7 +287,7 @@ export function OrdersEditView({ movements, products }: Props) {
 
       <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
         <h2 className="mb-3 text-sm font-medium">Kalem ekle</h2>
-        <div className="grid gap-3 md:grid-cols-[1fr_8rem_9rem_auto]">
+        <div className="grid gap-3 md:grid-cols-[1fr_10rem_8rem_9rem_auto]">
           <div className="space-y-1.5">
             <Label htmlFor="add-product-q">Ürün</Label>
             <Input
@@ -296,6 +309,15 @@ export function OrdersEditView({ movements, products }: Props) {
                 </option>
               ))}
             </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="add-customer">Ad soyad</Label>
+            <Input
+              id="add-customer"
+              placeholder="Kim adına"
+              value={addCustomerName}
+              onChange={(e) => setAddCustomerName(e.target.value)}
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="add-qty">Adet</Label>
@@ -363,6 +385,7 @@ export function OrdersEditView({ movements, products }: Props) {
                     <thead>
                       <tr className="border-b text-left text-muted-foreground">
                         <th className="p-3 font-medium">Tarih</th>
+                        <th className="p-3 font-medium">Ad soyad</th>
                         <th className="p-3 font-medium">Ürün</th>
                         <th className="p-3 font-medium">Tedarikçi</th>
                         <th className="p-3 font-medium">Not</th>
@@ -389,6 +412,17 @@ export function OrdersEditView({ movements, products }: Props) {
                             <p className="mt-1 text-[10px] text-muted-foreground">
                               {formatDateTimeTR(line.movedAt)}
                             </p>
+                          </td>
+                          <td className="p-2 align-top">
+                            <Input
+                              value={line.customerName}
+                              placeholder="Ad soyad"
+                              onChange={(e) =>
+                                patchLine(line.key, {
+                                  customerName: e.target.value,
+                                })
+                              }
+                            />
                           </td>
                           <td className="p-3 align-top font-medium">
                             {line.productName}

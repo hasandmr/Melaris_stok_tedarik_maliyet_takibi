@@ -15,7 +15,7 @@ export default async function SiparislerimPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Siparişlerim</h1>
           <p className="text-sm text-muted-foreground">
-            Günlük depo girişleri · güne tıklayınca kalem detayı
+            Günlük depo girişleri · ad soyad (kim adına) · güne tıklayınca detay
           </p>
         </div>
         {isAdmin(profile) && (

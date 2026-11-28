@@ -3,6 +3,11 @@
 import { safeRevalidate } from "@/lib/safe-revalidate";
 import { z } from "zod";
 import { canAccessPanel, getCurrentProfile, isAdmin } from "@/lib/auth";
+import {
+  buildMovementNote,
+  normalizeCustomerName,
+  rewriteNoteCustomer,
+} from "@/lib/customer-name";
 import { isSupabaseConfigured } from "@/lib/env";
 
 export type OrderActionState = { error?: string; success?: string };
@@ -12,6 +17,7 @@ const itemSchema = z.object({
   quantity: z.number().positive(),
   unitPrice: z.number().min(0).optional(),
   name: z.string().optional(),
+  customerName: z.string().trim().max(200).optional().nullable(),
 });
 
 const placeSchema = z.object({
@@ -33,7 +39,11 @@ function isStockRpcMissing(error: { message?: string; code?: string } | null) {
   );
 }
 
-/** Canlı DB’de stock_effect kolonu olmayabilir — yoksa sade kayıt yaz. */
+function isMissingCustomerNameColumn(message?: string) {
+  return /customer_name/i.test(message ?? "");
+}
+
+/** Canlı DB’de stock_effect / customer_name kolonu olmayabilir — yoksa sade kayıt yaz. */
 async function insertStockIn(params: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   admin: any;
@@ -47,11 +57,13 @@ async function insertStockIn(params: {
   quantity: number;
   unitPrice: number;
   note: string;
+  customerName?: string | null;
   userId: string;
   movedAt: string;
 }) {
   const total =
     Math.round(params.quantity * params.unitPrice * 100) / 100;
+  const customerName = normalizeCustomerName(params.customerName);
   const base = {
     product_id: params.product.id,
     supplier_id: params.product.supplier_id,
@@ -65,18 +77,60 @@ async function insertStockIn(params: {
     created_by: params.userId,
   };
 
+  const withExtras = {
+    ...base,
+    stock_effect: params.quantity,
+    ...(customerName ? { customer_name: customerName } : {}),
+  };
+
   let { data: created, error } = await params.admin
     .from("stock_movements")
-    .insert({ ...base, stock_effect: params.quantity })
+    .insert(withExtras)
     .select("id")
     .single();
 
-  if (error && /stock_effect/i.test(error.message ?? "")) {
+  if (
+    error &&
+    (/stock_effect/i.test(error.message ?? "") ||
+      isMissingCustomerNameColumn(error.message))
+  ) {
+    const fallback = {
+      ...base,
+      ...(/stock_effect/i.test(error.message ?? "")
+        ? {}
+        : { stock_effect: params.quantity }),
+      ...(isMissingCustomerNameColumn(error.message)
+        ? {}
+        : customerName
+          ? { customer_name: customerName }
+          : {}),
+    };
     ({ data: created, error } = await params.admin
       .from("stock_movements")
-      .insert(base)
+      .insert(
+        /stock_effect/i.test(error.message ?? "") &&
+          isMissingCustomerNameColumn(error.message)
+          ? base
+          : fallback,
+      )
       .select("id")
       .single());
+  }
+
+  // Hâlâ hata ve customer_name kaynaklıysa sade base dene
+  if (error && isMissingCustomerNameColumn(error.message)) {
+    ({ data: created, error } = await params.admin
+      .from("stock_movements")
+      .insert({ ...base, stock_effect: params.quantity })
+      .select("id")
+      .single());
+    if (error && /stock_effect/i.test(error.message ?? "")) {
+      ({ data: created, error } = await params.admin
+        .from("stock_movements")
+        .insert(base)
+        .select("id")
+        .single());
+    }
   }
 
   if (error || !created) {
@@ -98,6 +152,23 @@ async function insertStockIn(params: {
   return { id: created.id as string };
 }
 
+/** RPC sonrası customer_name kolonunu doldur (yoksa sessizce geç). */
+async function patchCustomerName(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  admin: any,
+  movementId: string,
+  customerName: string,
+) {
+  if (!customerName) return;
+  const { error } = await admin
+    .from("stock_movements")
+    .update({ customer_name: customerName })
+    .eq("id", movementId);
+  if (error && !isMissingCustomerNameColumn(error.message)) {
+    /* kolon yoksa veya RLS — not zaten müşteriyi tutuyor */
+  }
+}
+
 export async function placeOrderAction(input: {
   note?: string | null;
   items: Array<{
@@ -105,6 +176,7 @@ export async function placeOrderAction(input: {
     quantity: number;
     unitPrice?: number;
     name?: string;
+    customerName?: string | null;
   }>;
 }): Promise<OrderActionState> {
   try {
@@ -118,10 +190,15 @@ export async function placeOrderAction(input: {
       return { error: parsed.error.issues[0]?.message ?? "Geçersiz sepet" };
     }
 
+    for (const item of parsed.data.items) {
+      if (!normalizeCustomerName(item.customerName)) {
+        return {
+          error: `${item.name ?? "Ürün"}: ad soyad (kim adına) gerekli.`,
+        };
+      }
+    }
+
     const orderTag = `SIP-${Date.now().toString(36).toUpperCase()}`;
-    const noteBase = parsed.data.note?.trim()
-      ? `${orderTag} · ${parsed.data.note.trim()}`
-      : orderTag;
     const movedAt = new Date().toISOString();
 
     const { createClient } = await import("@/lib/supabase/server");
@@ -133,6 +210,7 @@ export async function placeOrderAction(input: {
     const errors: string[] = [];
 
     for (const item of parsed.data.items) {
+      const customerName = normalizeCustomerName(item.customerName);
       // Fiyatı her zaman sunucudaki üründen al (istemci fiyatına güvenme)
       const { data: product, error: pErr } = await admin
         .from("products")
@@ -150,21 +228,36 @@ export async function placeOrderAction(input: {
       }
 
       const unitPrice = Number(product.purchase_price) || 0;
-      const note = `${noteBase} · ${product.name}`;
-
-      // Önce RPC (migration uygulandıysa)
-      const { error: rpcError } = await supabase.rpc("apply_stock_movement", {
-        p_product_id: product.id,
-        p_movement_type: "in",
-        p_quantity: item.quantity,
-        p_unit_price: unitPrice,
-        p_note: note,
-        p_moved_at: movedAt,
-        p_reverses_movement_id: null,
-        p_adjustment_sign: 1,
+      const note = buildMovementNote({
+        customerName,
+        orderTag,
+        extra: parsed.data.note,
+        productName: product.name,
       });
 
+      // Önce RPC (migration uygulandıysa)
+      const { data: rpcRow, error: rpcError } = await supabase.rpc(
+        "apply_stock_movement",
+        {
+          p_product_id: product.id,
+          p_movement_type: "in",
+          p_quantity: item.quantity,
+          p_unit_price: unitPrice,
+          p_note: note,
+          p_moved_at: movedAt,
+          p_reverses_movement_id: null,
+          p_adjustment_sign: 1,
+        },
+      );
+
       if (!rpcError) {
+        const movementId =
+          rpcRow && typeof rpcRow === "object" && "id" in rpcRow
+            ? String((rpcRow as { id: string }).id)
+            : null;
+        if (movementId) {
+          await patchCustomerName(admin, movementId, customerName);
+        }
         ok += 1;
         continue;
       }
@@ -186,6 +279,7 @@ export async function placeOrderAction(input: {
         quantity: item.quantity,
         unitPrice,
         note,
+        customerName,
         userId: profile.id,
         movedAt,
       });
@@ -225,6 +319,7 @@ const correctionUpdateSchema = z.object({
   quantity: z.number().positive(),
   unitPrice: z.number().min(0),
   note: z.string().trim().max(2000).nullable(),
+  customerName: z.string().trim().max(200).nullable().optional(),
   movedAt: z.string().min(1),
 });
 
@@ -233,6 +328,7 @@ const correctionAddSchema = z.object({
   quantity: z.number().positive(),
   unitPrice: z.number().min(0).optional(),
   note: z.string().trim().max(2000).nullable().optional(),
+  customerName: z.string().trim().max(200).nullable().optional(),
   movedAt: z.string().min(1),
 });
 
@@ -260,6 +356,7 @@ export async function saveOrderCorrectionsAction(input: {
     quantity: number;
     unitPrice: number;
     note: string | null;
+    customerName?: string | null;
     movedAt: string;
   }>;
   adds: Array<{
@@ -267,6 +364,7 @@ export async function saveOrderCorrectionsAction(input: {
     quantity: number;
     unitPrice?: number;
     note?: string | null;
+    customerName?: string | null;
     movedAt: string;
   }>;
 }): Promise<OrderActionState> {
@@ -421,22 +519,43 @@ export async function saveOrderCorrectionsAction(input: {
     }
 
     const total = Math.round(u.quantity * u.unitPrice * 100) / 100;
+    const customerName = normalizeCustomerName(u.customerName);
+    const note = rewriteNoteCustomer(u.note, customerName);
     const patch: Record<string, unknown> = {
       quantity: u.quantity,
       unit_price: u.unitPrice,
       total_amount: total,
-      note: u.note,
+      note,
       moved_at: movedAt,
+      ...(customerName ? { customer_name: customerName } : { customer_name: null }),
     };
     let { error: mErr } = await admin
       .from("stock_movements")
       .update({ ...patch, stock_effect: u.quantity })
       .eq("id", u.id);
-    if (mErr && /stock_effect/i.test(mErr.message ?? "")) {
+    if (
+      mErr &&
+      (/stock_effect/i.test(mErr.message ?? "") ||
+        isMissingCustomerNameColumn(mErr.message))
+    ) {
+      const { customer_name: _cn, ...patchNoCustomer } = patch;
+      void _cn;
+      const retryPatch = isMissingCustomerNameColumn(mErr.message)
+        ? patchNoCustomer
+        : patch;
+      const withEffect = /stock_effect/i.test(mErr.message ?? "")
+        ? retryPatch
+        : { ...retryPatch, stock_effect: u.quantity };
       ({ error: mErr } = await admin
         .from("stock_movements")
-        .update(patch)
+        .update(withEffect)
         .eq("id", u.id));
+      if (mErr && /stock_effect/i.test(mErr.message ?? "")) {
+        ({ error: mErr } = await admin
+          .from("stock_movements")
+          .update(retryPatch)
+          .eq("id", u.id));
+      }
     }
     if (mErr) {
       if (delta !== 0) {
@@ -483,9 +602,13 @@ export async function saveOrderCorrectionsAction(input: {
       continue;
     }
 
-    const note =
-      a.note?.trim() ||
-      `DUZELT · ${product.name}`;
+    const customerName = normalizeCustomerName(a.customerName);
+    const note = buildMovementNote({
+      customerName,
+      orderTag: "DUZELT",
+      extra: a.note,
+      productName: product.name,
+    });
 
     const written = await insertStockIn({
       admin,
@@ -499,6 +622,7 @@ export async function saveOrderCorrectionsAction(input: {
       quantity: a.quantity,
       unitPrice,
       note,
+      customerName,
       userId: adminProfile.id,
       movedAt,
     });

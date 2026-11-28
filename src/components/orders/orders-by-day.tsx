@@ -63,6 +63,7 @@ export function OrdersByDay({ movements }: Props) {
                 <thead>
                   <tr className="border-b text-left text-muted-foreground">
                     <th className="p-3 font-medium">Saat</th>
+                    <th className="p-3 font-medium">Ad soyad</th>
                     <th className="p-3 font-medium">Ürün</th>
                     <th className="p-3 font-medium">Tedarikçi</th>
                     <th className="p-3 font-medium">Not</th>
@@ -78,6 +79,9 @@ export function OrdersByDay({ movements }: Props) {
                       <tr key={r.id} className="border-b last:border-0">
                         <td className="p-3 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
                           {time}
+                        </td>
+                        <td className="p-3 font-medium">
+                          {r.customerName || "—"}
                         </td>
                         <td className="p-3 font-medium">{r.productName}</td>
                         <td className="p-3">{r.supplierName}</td>

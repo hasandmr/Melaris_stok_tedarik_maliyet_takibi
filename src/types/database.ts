@@ -56,6 +56,8 @@ export type StockMovement = {
   total_amount: number;
   stock_effect?: number | null;
   product_name_snapshot: string;
+  /** Kim adına sipariş (müşteri ad soyad) */
+  customer_name?: string | null;
   note: string | null;
   moved_at: string;
   created_by: string;

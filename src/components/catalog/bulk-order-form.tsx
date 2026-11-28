@@ -47,12 +47,17 @@ export function BulkOrderForm({
           supplierName: product.suppliers?.name ?? "—",
           unitPrice: Number(product.purchase_price) || 0,
           areaM2: product.area_m2 != null ? Number(product.area_m2) : null,
+          customerName: "",
         },
         qty,
       );
       ok += 1;
     }
-    if (ok) toast.success(`${ok} satır sepete eklendi`);
+    if (ok) {
+      toast.success(
+        `${ok} satır sepete eklendi — her kalem için sepette ad soyad girin`,
+      );
+    }
     if (miss) toast.error(`${miss} satır eşleşmedi / hatalı`);
   }
 
@@ -67,6 +72,9 @@ export function BulkOrderForm({
           onChange={(e) => setText(e.target.value)}
           placeholder={"Bonnie_Geo_Bej_100x150 2\nLoom_7109A_100x200 1"}
         />
+        <p className="text-xs text-muted-foreground">
+          Ad soyad sepete eklendikten sonra her satırda doldurulur.
+        </p>
       </div>
       <Button type="button" onClick={apply}>
         Sepete Ekle

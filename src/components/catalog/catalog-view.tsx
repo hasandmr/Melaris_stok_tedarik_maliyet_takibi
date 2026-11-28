@@ -2,9 +2,11 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { Grid3X3, List, Search, ShoppingCart } from "lucide-react";
 import type { ProductWithSupplier } from "@/lib/products";
 import { useCart } from "@/lib/cart";
+import { normalizeCustomerName } from "@/lib/customer-name";
 import { matchesFlexibleSearch } from "@/lib/search";
 import { formatMoneyTRY, formatNumberTR } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -62,11 +64,13 @@ export function CatalogView({
   backLabel?: string;
 }) {
   void mode;
-  const { addItem, setQty, qtyOf, count, openCart } = useCart();
+  const { addItem, setQty, findLine, count, openCart } = useCart();
   const [q, setQ] = useState("");
   const [stockFilter, setStockFilter] = useState<"all" | "in" | "out">("all");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [qualities, setQualities] = useState<string>("");
+  /** Ürün kartındaki ad-soyad taslağı */
+  const [nameDrafts, setNameDrafts] = useState<Record<string, string>>({});
 
   const qualityOptions = useMemo(() => {
     const set = new Set<string>();
@@ -90,7 +94,7 @@ export function CatalogView({
     });
   }, [products, q, qualities, stockFilter]);
 
-  function cartPayload(p: ProductWithSupplier) {
+  function cartPayload(p: ProductWithSupplier, customerName: string) {
     return {
       productId: p.id,
       name: p.name,
@@ -98,7 +102,64 @@ export function CatalogView({
       supplierName: p.suppliers?.name ?? "—",
       unitPrice: Number(p.purchase_price) || 0,
       areaM2: p.area_m2 != null ? Number(p.area_m2) : null,
+      customerName,
     };
+  }
+
+  function draftName(productId: string) {
+    return nameDrafts[productId] ?? "";
+  }
+
+  function setDraftName(productId: string, value: string) {
+    setNameDrafts((prev) => ({ ...prev, [productId]: value }));
+  }
+
+  function handleAdd(p: ProductWithSupplier) {
+    const customerName = normalizeCustomerName(draftName(p.id));
+    if (!customerName) {
+      toast.error("Bu halı kim adına? Ad soyad girin.");
+      return;
+    }
+    addItem(cartPayload(p, customerName), 1);
+    toast.success(`${customerName} · sepete eklendi`);
+  }
+
+  function ProductCustomerField({ productId }: { productId: string }) {
+    return (
+      <Input
+        value={draftName(productId)}
+        onChange={(e) => setDraftName(productId, e.target.value)}
+        placeholder="Ad soyad (kim adına)"
+        className="h-8 text-sm"
+        aria-label="Müşteri ad soyad"
+      />
+    );
+  }
+
+  function ProductCartControls({ p }: { p: ProductWithSupplier }) {
+    const customerName = normalizeCustomerName(draftName(p.id));
+    const line = customerName ? findLine(p.id, customerName) : undefined;
+    const qty = line?.quantity ?? 0;
+    return (
+      <div className="space-y-2">
+        <ProductCustomerField productId={p.id} />
+        <QtyStepper
+          qty={qty}
+          onAdd={() => handleAdd(p)}
+          onDec={() => {
+            if (!line) return;
+            setQty(line.lineId, line.quantity - 1);
+          }}
+          onInc={() => {
+            if (!line) {
+              handleAdd(p);
+              return;
+            }
+            setQty(line.lineId, line.quantity + 1);
+          }}
+        />
+      </div>
+    );
   }
 
   return (
@@ -115,7 +176,7 @@ export function CatalogView({
             {supplierName ?? (mode === "browse" ? "Ürün Kataloğu" : "Satın Alma")}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Toplam {products.length} ürün
+            Toplam {products.length} ürün · her kaleme müşteri ad soyadı girin
             {q || qualities || stockFilter !== "all"
               ? ` · ${filtered.length} gösteriliyor`
               : ""}
@@ -197,60 +258,52 @@ export function CatalogView({
 
       {view === "grid" ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {filtered.map((p) => {
-            const qty = qtyOf(p.id);
-            return (
-              <article
-                key={p.id}
-                className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
-              >
-                <div className="relative flex h-36 items-center justify-center bg-[var(--melaris-soft)]">
-                  <span className="text-3xl font-bold text-[var(--melaris-brand)]/40">
-                    {(p.quality_name ?? p.name).slice(0, 2).toUpperCase()}
-                  </span>
-                  <Badge
-                    className={`absolute top-2 right-2 ${
-                      Number(p.stock_qty) > 0
-                        ? "bg-emerald-600 text-white"
-                        : "bg-muted text-muted-foreground"
-                    }`}
-                  >
-                    {Number(p.stock_qty) > 0 ? "Stokta" : "Yok"}
-                  </Badge>
+          {filtered.map((p) => (
+            <article
+              key={p.id}
+              className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+            >
+              <div className="relative flex h-36 items-center justify-center bg-[var(--melaris-soft)]">
+                <span className="text-3xl font-bold text-[var(--melaris-brand)]/40">
+                  {(p.quality_name ?? p.name).slice(0, 2).toUpperCase()}
+                </span>
+                <Badge
+                  className={`absolute top-2 right-2 ${
+                    Number(p.stock_qty) > 0
+                      ? "bg-emerald-600 text-white"
+                      : "bg-muted text-muted-foreground"
+                  }`}
+                >
+                  {Number(p.stock_qty) > 0 ? "Stokta" : "Yok"}
+                </Badge>
+              </div>
+              <div className="space-y-2 p-4">
+                <h3 className="font-semibold leading-snug">
+                  {p.quality_name ?? "Ürün"}
+                </h3>
+                <p className="truncate text-xs text-muted-foreground">
+                  {p.name}
+                </p>
+                <div className="space-y-1 text-xs text-muted-foreground">
+                  {p.size_label && <p>Ebat: {p.size_label}</p>}
+                  {p.area_m2 != null && (
+                    <p>m²: {formatNumberTR(Number(p.area_m2), 4)}</p>
+                  )}
+                  <p>Stok: {formatNumberTR(Number(p.stock_qty), 3)}</p>
                 </div>
-                <div className="space-y-2 p-4">
-                  <h3 className="font-semibold leading-snug">
-                    {p.quality_name ?? "Ürün"}
-                  </h3>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {p.name}
+                <div className="flex items-start justify-between gap-2 pt-1">
+                  <p className="text-lg font-bold text-[var(--melaris-brand-dark)]">
+                    {formatMoneyTRY(Number(p.purchase_price))}
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {" "}
+                      / Adet
+                    </span>
                   </p>
-                  <div className="space-y-1 text-xs text-muted-foreground">
-                    {p.size_label && <p>Ebat: {p.size_label}</p>}
-                    {p.area_m2 != null && (
-                      <p>m²: {formatNumberTR(Number(p.area_m2), 4)}</p>
-                    )}
-                    <p>Stok: {formatNumberTR(Number(p.stock_qty), 3)}</p>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <p className="text-lg font-bold text-[var(--melaris-brand-dark)]">
-                      {formatMoneyTRY(Number(p.purchase_price))}
-                      <span className="text-xs font-normal text-muted-foreground">
-                        {" "}
-                        / Adet
-                      </span>
-                    </p>
-                    <QtyStepper
-                      qty={qty}
-                      onAdd={() => addItem(cartPayload(p), 1)}
-                      onDec={() => setQty(p.id, qty - 1)}
-                      onInc={() => setQty(p.id, qty + 1)}
-                    />
-                  </div>
                 </div>
-              </article>
-            );
-          })}
+                <ProductCartControls p={p} />
+              </div>
+            </article>
+          ))}
         </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-border bg-card">
@@ -263,12 +316,17 @@ export function CatalogView({
                 <th className="p-3 text-right">m²</th>
                 <th className="p-3 text-right">Fiyat</th>
                 <th className="p-3 text-right">Stok</th>
+                <th className="min-w-[10rem] p-3">Ad soyad</th>
                 <th className="p-3" />
               </tr>
             </thead>
             <tbody>
               {filtered.map((p) => {
-                const qty = qtyOf(p.id);
+                const customerName = normalizeCustomerName(draftName(p.id));
+                const line = customerName
+                  ? findLine(p.id, customerName)
+                  : undefined;
+                const qty = line?.quantity ?? 0;
                 return (
                   <tr key={p.id} className="border-b last:border-0">
                     <td className="p-3 font-medium">{p.name}</td>
@@ -285,12 +343,24 @@ export function CatalogView({
                     <td className="p-3 text-right tabular-nums">
                       {formatNumberTR(Number(p.stock_qty), 3)}
                     </td>
+                    <td className="p-2">
+                      <ProductCustomerField productId={p.id} />
+                    </td>
                     <td className="p-3 text-right">
                       <QtyStepper
                         qty={qty}
-                        onAdd={() => addItem(cartPayload(p), 1)}
-                        onDec={() => setQty(p.id, qty - 1)}
-                        onInc={() => setQty(p.id, qty + 1)}
+                        onAdd={() => handleAdd(p)}
+                        onDec={() => {
+                          if (!line) return;
+                          setQty(line.lineId, line.quantity - 1);
+                        }}
+                        onInc={() => {
+                          if (!line) {
+                            handleAdd(p);
+                            return;
+                          }
+                          setQty(line.lineId, line.quantity + 1);
+                        }}
                       />
                     </td>
                   </tr>
