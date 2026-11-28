@@ -203,6 +203,67 @@ export async function setProductActiveAction(
   };
 }
 
+/** Ürünü kalıcı siler (hareket kayıtları + stok takip satırı temizlenir). */
+export async function deleteProductAction(id: string): Promise<ActionState> {
+  const profile = await getCurrentProfile();
+  if (!isAdmin(profile) || !isSupabaseConfigured()) {
+    return { error: "Bu işlem için yetkiniz yok." };
+  }
+  if (!z.string().uuid().safeParse(id).success) {
+    return { error: "Geçersiz ürün." };
+  }
+
+  const { createClient } = await import("@/lib/supabase/server");
+  const { createAdminClientSafe } = await import("@/lib/supabase/admin");
+  const userClient = await createClient();
+  const admin = createAdminClientSafe() ?? userClient;
+
+  const { data: product, error: pErr } = await admin
+    .from("products")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+  if (pErr || !product) return { error: "Ürün bulunamadı." };
+
+  // Bağımlı stok hareketleri (FK cascade yok)
+  await admin.from("stock_movements").delete().eq("product_id", id);
+
+  // Stok takibi adı/ebat ile tutuluyor
+  const name = String(product.name ?? "").trim();
+  const size = String(product.size_label ?? "—").trim() || "—";
+  if (name) {
+    await admin
+      .from("stock_tracking")
+      .delete()
+      .eq("product_name", name)
+      .eq("size_label", size);
+  }
+
+  const { error } = await admin.from("products").delete().eq("id", id);
+  if (error) {
+    return {
+      error:
+        error.message ||
+        "Ürün silinemedi. Bağlı kayıtlar olabilir; pasife almayı deneyin.",
+    };
+  }
+
+  await writeAuditLog(userClient, {
+    actorId: profile!.id,
+    action: "product.delete",
+    entityType: "product",
+    entityId: id,
+    before: product,
+  });
+
+  safeRevalidate("/urunler");
+  safeRevalidate("/katalog");
+  safeRevalidate("/satin-alma");
+  safeRevalidate("/stok-takibi");
+  safeRevalidate("/dashboard");
+  return { success: "Ürün silindi." };
+}
+
 /** Seçilen kalitedeki tüm ürünlerin m² birim fiyatını günceller; Total = m² × birim. */
 export async function updateQualityUnitPriceAction(
   _prev: ActionState,

@@ -494,7 +494,34 @@ export function ProductsManager({
                           })
                         }
                       >
-                        {p.is_active ? "Sil" : "Geri al"}
+                        {p.is_active ? "Pasife al" : "Aktifleştir"}
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        disabled={pending}
+                        onClick={() =>
+                          startTransition(async () => {
+                            if (
+                              !confirm(
+                                `"${p.name}" kalıcı silinsin mi? Stok hareketleri de silinir. Bu işlem geri alınamaz.`,
+                              )
+                            ) {
+                              return;
+                            }
+                            const res = await runMutation("deleteProduct", {
+                              id: p.id,
+                            });
+                            if (res.error) {
+                              toast.error(res.error);
+                              return;
+                            }
+                            toast.success(res.success ?? "Silindi");
+                            window.location.reload();
+                          })
+                        }
+                      >
+                        Sil
                       </Button>
                     </TableCell>
                   )}

@@ -2,12 +2,22 @@ import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import {
   maybeEnsureStockTrackingCoversProducts,
   listStockTracking,
+  zeroAllStockTrackingQuantitiesOnce,
 } from "@/lib/stock-tracking";
 import { listSuppliers } from "@/lib/suppliers";
 import { StockTrackingView } from "@/components/stock-tracking/stock-tracking-view";
 
 export default async function StokTakibiPage() {
-  // Eksik kalem varsa 0 adetle ekle; zaten doluysa atla (her ± sonrası E80 riski)
+  const profile = await getCurrentProfile();
+
+  // Örnek 2’şer adetleri bir kez 0’a çek (sonraki ziyaretlerde korunur)
+  try {
+    await zeroAllStockTrackingQuantitiesOnce(profile?.id);
+  } catch {
+    /* sayfa yine yüklensin */
+  }
+
+  // Eksik kalem varsa 0 adetle ekle; zaten doluysa atla
   let ensure: {
     added: number;
     tableMissing: boolean;
@@ -19,8 +29,7 @@ export default async function StokTakibiPage() {
     ensure = { added: 0, tableMissing: false };
   }
 
-  const [profile, stock, suppliers] = await Promise.all([
-    getCurrentProfile(),
+  const [stock, suppliers] = await Promise.all([
     listStockTracking(10000),
     listSuppliers({ includeInactive: false }),
   ]);

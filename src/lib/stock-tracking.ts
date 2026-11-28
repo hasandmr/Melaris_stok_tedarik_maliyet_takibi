@@ -191,6 +191,64 @@ export async function ensureStockTrackingCoversProducts(): Promise<{
   return { added, tableMissing: false };
 }
 
+const ZERO_MARKER = "stock_tracking.zero_all_v1";
+
+/**
+ * Stok takibindeki tüm adetleri bir kez 0 yapar (eski 2’şer örnek dolum).
+ * audit_logs işaretçisiyle tekrar çalışmaz — sonraki ziyaretlerde kullanıcı adetleri korunur.
+ */
+export async function zeroAllStockTrackingQuantitiesOnce(
+  actorId?: string | null,
+): Promise<{
+  updated: boolean;
+  skipped?: boolean;
+  error?: string;
+  tableMissing?: boolean;
+}> {
+  if (!isSupabaseConfigured()) return { updated: false };
+  try {
+    const { createClient } = await import("@/lib/supabase/server");
+    const { createAdminClientSafe } = await import("@/lib/supabase/admin");
+    const supabase = createAdminClientSafe() ?? (await createClient());
+
+    const { data: marker } = await supabase
+      .from("audit_logs")
+      .select("id")
+      .eq("action", ZERO_MARKER)
+      .limit(1);
+    if (marker && marker.length > 0) {
+      return { updated: false, skipped: true };
+    }
+
+    const { error } = await supabase
+      .from("stock_tracking")
+      .update({ quantity: 0 })
+      .gt("quantity", 0);
+    if (error) {
+      return {
+        updated: false,
+        tableMissing: isMissingTable(error),
+        error: isMissingTable(error) ? undefined : error.message,
+      };
+    }
+
+    await supabase.from("audit_logs").insert({
+      actor_id: actorId ?? null,
+      action: ZERO_MARKER,
+      entity_type: "stock_tracking",
+      entity_id: null,
+      after_data: { quantity: 0 },
+    });
+
+    return { updated: true };
+  } catch (e) {
+    return {
+      updated: false,
+      error: e instanceof Error ? e.message : "Sıfırlama başarısız",
+    };
+  }
+}
+
 /** Supabase varsayılan 1000 satır sınırını aşmak için sayfalı çeker. */
 export async function listStockTracking(
   limit = 10000,

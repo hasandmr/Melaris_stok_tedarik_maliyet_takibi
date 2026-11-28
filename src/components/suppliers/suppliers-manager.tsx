@@ -206,6 +206,33 @@ export function SuppliersManager({
                       >
                         {s.is_active ? "Pasife al" : "Aktifleştir"}
                       </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        disabled={pending}
+                        onClick={() =>
+                          startTransition(async () => {
+                            if (
+                              !confirm(
+                                `"${s.name}" ve bağlı tüm ürünler kalıcı silinsin mi? Bu işlem geri alınamaz.`,
+                              )
+                            ) {
+                              return;
+                            }
+                            const res = await runMutation("deleteSupplier", {
+                              id: s.id,
+                            });
+                            if (res.error) {
+                              toast.error(res.error);
+                              return;
+                            }
+                            toast.success(res.success ?? "Silindi");
+                            window.location.reload();
+                          })
+                        }
+                      >
+                        Sil
+                      </Button>
                     </TableCell>
                   )}
                 </TableRow>

@@ -19,12 +19,14 @@ import {
 } from "@/app/actions/stock";
 import {
   createProductAction,
+  deleteProductAction,
   setProductActiveAction,
   updateProductAction,
   updateQualityUnitPriceAction,
 } from "@/app/actions/products";
 import {
   createSupplierAction,
+  deleteSupplierAction,
   setSupplierActiveAction,
   updateSupplierAction,
 } from "@/app/actions/suppliers";
@@ -80,6 +82,8 @@ const handlers: Record<string, Handler> = {
     const a = obj(args);
     return setProductActiveAction(String(a.id ?? ""), Boolean(a.active));
   },
+  deleteProduct: (args) =>
+    deleteProductAction(String(obj(args).id ?? "")),
   createProduct: (args) => createProductAction({}, toFormData(args)),
   updateProduct: (args) => updateProductAction({}, toFormData(args)),
   updateQualityPrice: (args) =>
@@ -90,6 +94,8 @@ const handlers: Record<string, Handler> = {
     const a = obj(args);
     return setSupplierActiveAction(String(a.id ?? ""), Boolean(a.active));
   },
+  deleteSupplier: (args) =>
+    deleteSupplierAction(String(obj(args).id ?? "")),
   inviteUser: (args) => inviteUserAction({}, toFormData(args)),
   setUserStatus: (args) => {
     const a = obj(args);
