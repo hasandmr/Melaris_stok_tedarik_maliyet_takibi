@@ -124,44 +124,6 @@ export function CatalogView({
     toast.success(`${customerName} · sepete eklendi`);
   }
 
-  function ProductCustomerField({ productId }: { productId: string }) {
-    return (
-      <Input
-        value={draftName(productId)}
-        onChange={(e) => setDraftName(productId, e.target.value)}
-        placeholder="Ad soyad (kim adına)"
-        className="h-8 text-sm"
-        aria-label="Müşteri ad soyad"
-      />
-    );
-  }
-
-  function ProductCartControls({ p }: { p: ProductWithSupplier }) {
-    const customerName = normalizeCustomerName(draftName(p.id));
-    const line = customerName ? findLine(p.id, customerName) : undefined;
-    const qty = line?.quantity ?? 0;
-    return (
-      <div className="space-y-2">
-        <ProductCustomerField productId={p.id} />
-        <QtyStepper
-          qty={qty}
-          onAdd={() => handleAdd(p)}
-          onDec={() => {
-            if (!line) return;
-            setQty(line.lineId, line.quantity - 1);
-          }}
-          onInc={() => {
-            if (!line) {
-              handleAdd(p);
-              return;
-            }
-            setQty(line.lineId, line.quantity + 1);
-          }}
-        />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -258,52 +220,80 @@ export function CatalogView({
 
       {view === "grid" ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {filtered.map((p) => (
-            <article
-              key={p.id}
-              className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
-            >
-              <div className="relative flex h-36 items-center justify-center bg-[var(--melaris-soft)]">
-                <span className="text-3xl font-bold text-[var(--melaris-brand)]/40">
-                  {(p.quality_name ?? p.name).slice(0, 2).toUpperCase()}
-                </span>
-                <Badge
-                  className={`absolute top-2 right-2 ${
-                    Number(p.stock_qty) > 0
-                      ? "bg-emerald-600 text-white"
-                      : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  {Number(p.stock_qty) > 0 ? "Stokta" : "Yok"}
-                </Badge>
-              </div>
-              <div className="space-y-2 p-4">
-                <h3 className="font-semibold leading-snug">
-                  {p.quality_name ?? "Ürün"}
-                </h3>
-                <p className="truncate text-xs text-muted-foreground">
-                  {p.name}
-                </p>
-                <div className="space-y-1 text-xs text-muted-foreground">
-                  {p.size_label && <p>Ebat: {p.size_label}</p>}
-                  {p.area_m2 != null && (
-                    <p>m²: {formatNumberTR(Number(p.area_m2), 4)}</p>
-                  )}
-                  <p>Stok: {formatNumberTR(Number(p.stock_qty), 3)}</p>
+          {filtered.map((p) => {
+            const customerName = normalizeCustomerName(draftName(p.id));
+            const line = customerName ? findLine(p.id, customerName) : undefined;
+            const qty = line?.quantity ?? 0;
+            return (
+              <article
+                key={p.id}
+                className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+              >
+                <div className="relative flex h-36 items-center justify-center bg-[var(--melaris-soft)]">
+                  <span className="text-3xl font-bold text-[var(--melaris-brand)]/40">
+                    {(p.quality_name ?? p.name).slice(0, 2).toUpperCase()}
+                  </span>
+                  <Badge
+                    className={`absolute top-2 right-2 ${
+                      Number(p.stock_qty) > 0
+                        ? "bg-emerald-600 text-white"
+                        : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {Number(p.stock_qty) > 0 ? "Stokta" : "Yok"}
+                  </Badge>
                 </div>
-                <div className="flex items-start justify-between gap-2 pt-1">
-                  <p className="text-lg font-bold text-[var(--melaris-brand-dark)]">
-                    {formatMoneyTRY(Number(p.purchase_price))}
-                    <span className="text-xs font-normal text-muted-foreground">
-                      {" "}
-                      / Adet
-                    </span>
+                <div className="space-y-2 p-4">
+                  <h3 className="font-semibold leading-snug">
+                    {p.quality_name ?? "Ürün"}
+                  </h3>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {p.name}
                   </p>
+                  <div className="space-y-1 text-xs text-muted-foreground">
+                    {p.size_label && <p>Ebat: {p.size_label}</p>}
+                    {p.area_m2 != null && (
+                      <p>m²: {formatNumberTR(Number(p.area_m2), 4)}</p>
+                    )}
+                    <p>Stok: {formatNumberTR(Number(p.stock_qty), 3)}</p>
+                  </div>
+                  <div className="flex items-start justify-between gap-2 pt-1">
+                    <p className="text-lg font-bold text-[var(--melaris-brand-dark)]">
+                      {formatMoneyTRY(Number(p.purchase_price))}
+                      <span className="text-xs font-normal text-muted-foreground">
+                        {" "}
+                        / Adet
+                      </span>
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    <Input
+                      value={draftName(p.id)}
+                      onChange={(e) => setDraftName(p.id, e.target.value)}
+                      placeholder="Ad soyad (kim adına)"
+                      className="h-8 text-sm"
+                      aria-label="Müşteri ad soyad"
+                    />
+                    <QtyStepper
+                      qty={qty}
+                      onAdd={() => handleAdd(p)}
+                      onDec={() => {
+                        if (!line) return;
+                        setQty(line.lineId, line.quantity - 1);
+                      }}
+                      onInc={() => {
+                        if (!line) {
+                          handleAdd(p);
+                          return;
+                        }
+                        setQty(line.lineId, line.quantity + 1);
+                      }}
+                    />
+                  </div>
                 </div>
-                <ProductCartControls p={p} />
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-border bg-card">
@@ -344,7 +334,13 @@ export function CatalogView({
                       {formatNumberTR(Number(p.stock_qty), 3)}
                     </td>
                     <td className="p-2">
-                      <ProductCustomerField productId={p.id} />
+                      <Input
+                        value={draftName(p.id)}
+                        onChange={(e) => setDraftName(p.id, e.target.value)}
+                        placeholder="Ad soyad (kim adına)"
+                        className="h-8 text-sm"
+                        aria-label="Müşteri ad soyad"
+                      />
                     </td>
                     <td className="p-3 text-right">
                       <QtyStepper
