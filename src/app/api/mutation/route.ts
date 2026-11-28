@@ -31,12 +31,14 @@ import {
   updateSupplierAction,
 } from "@/app/actions/suppliers";
 import {
+  adminSetUserPasswordAction,
   deleteUserAction,
   inviteUserAction,
   setUserActiveAction,
   setUserRoleAction,
   setUserStatusAction,
 } from "@/app/actions/users";
+import { changeOwnPasswordAction } from "@/app/actions/auth";
 import { commitProductImportAction } from "@/app/actions/import-products";
 
 type Result = { error?: string; success?: string };
@@ -97,6 +99,9 @@ const handlers: Record<string, Handler> = {
   deleteSupplier: (args) =>
     deleteSupplierAction(String(obj(args).id ?? "")),
   inviteUser: (args) => inviteUserAction({}, toFormData(args)),
+  changeOwnPassword: (args) => changeOwnPasswordAction({}, toFormData(args)),
+  adminSetUserPassword: (args) =>
+    adminSetUserPasswordAction({}, toFormData(args)),
   setUserStatus: (args) => {
     const a = obj(args);
     return setUserStatusAction(

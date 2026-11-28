@@ -41,6 +41,9 @@ export function UsersManager({
   const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [invitePending, setInvitePending] = useState(false);
+  const [pwdUser, setPwdUser] = useState<Profile | null>(null);
+  const [pwdValue, setPwdValue] = useState("");
+  const [pwdPending, setPwdPending] = useState(false);
 
   return (
     <div className="space-y-6">
@@ -251,6 +254,17 @@ export function UsersManager({
                     <Button
                       size="sm"
                       variant="outline"
+                      disabled={pending}
+                      onClick={() => {
+                        setPwdUser(u);
+                        setPwdValue("");
+                      }}
+                    >
+                      Şifre
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
                       disabled={pending || owner || self}
                       onClick={() =>
                         startTransition(async () => {
@@ -288,6 +302,71 @@ export function UsersManager({
           </TableBody>
         </Table>
       </div>
+
+      {pwdUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div
+            className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-lg"
+            role="dialog"
+            aria-labelledby="pwd-title"
+          >
+            <h3 id="pwd-title" className="text-base font-semibold">
+              Şifre sıfırla
+            </h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {pwdUser.full_name} · {pwdUser.email}
+            </p>
+            <div className="mt-4 space-y-1.5">
+              <Label htmlFor="admin-new-password">Yeni şifre (min. 8)</Label>
+              <Input
+                id="admin-new-password"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                value={pwdValue}
+                onChange={(e) => setPwdValue(e.target.value)}
+                autoFocus
+              />
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pwdPending}
+                onClick={() => {
+                  setPwdUser(null);
+                  setPwdValue("");
+                }}
+              >
+                İptal
+              </Button>
+              <Button
+                type="button"
+                disabled={pwdPending || pwdValue.length < 8}
+                onClick={() => {
+                  setPwdPending(true);
+                  startTransition(async () => {
+                    const res = await runMutation("adminSetUserPassword", {
+                      userId: pwdUser.id,
+                      newPassword: pwdValue,
+                    });
+                    setPwdPending(false);
+                    if (res.error) {
+                      toast.error(res.error);
+                      return;
+                    }
+                    toast.success(res.success ?? "Şifre güncellendi");
+                    setPwdUser(null);
+                    setPwdValue("");
+                  });
+                }}
+              >
+                {pwdPending ? "Kaydediliyor…" : "Kaydet"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

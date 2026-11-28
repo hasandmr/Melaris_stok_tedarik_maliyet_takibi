@@ -283,3 +283,60 @@ export async function inviteUserAction(
   safeRevalidate("/kullanicilar");
   return { success: "Kullanıcı oluşturuldu." };
 }
+
+const adminSetPasswordSchema = z.object({
+  userId: z.string().uuid("Geçersiz kullanıcı"),
+  newPassword: z.string().min(8, "Yeni şifre en az 8 karakter olmalı"),
+});
+
+/** Yönetici, herhangi bir kullanıcının şifresini sıfırlar. */
+export async function adminSetUserPasswordAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const gate = await requireAdmin();
+  if (gate.error || !gate.profile) return { error: gate.error ?? "Yetkisiz" };
+
+  const parsed = adminSetPasswordSchema.safeParse({
+    userId: formData.get("userId") ?? formData.get("id"),
+    newPassword: formData.get("newPassword") ?? formData.get("password"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Geçersiz form" };
+  }
+
+  const { createClient } = await import("@/lib/supabase/server");
+  const supabase = await createClient();
+  const { data: target } = await supabase
+    .from("profiles")
+    .select("id, email, full_name")
+    .eq("id", parsed.data.userId)
+    .maybeSingle();
+  if (!target) return { error: "Kullanıcı bulunamadı." };
+
+  const { createAdminClientSafe } = await import("@/lib/supabase/admin");
+  const admin = createAdminClientSafe();
+  if (!admin) {
+    return { error: "Sunucu yapılandırması eksik (service role)." };
+  }
+
+  const { error } = await admin.auth.admin.updateUserById(parsed.data.userId, {
+    password: parsed.data.newPassword,
+  });
+  if (error) {
+    return { error: error.message || "Şifre güncellenemedi." };
+  }
+
+  await writeAuditLog(supabase, {
+    actorId: gate.profile.id,
+    action: "user.password.admin_set",
+    entityType: "profile",
+    entityId: parsed.data.userId,
+    after: { email: target.email },
+  });
+
+  safeRevalidate("/kullanicilar");
+  return {
+    success: `${target.full_name || target.email} için şifre güncellendi.`,
+  };
+}

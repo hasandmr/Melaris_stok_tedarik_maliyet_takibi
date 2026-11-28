@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   ClipboardList,
   FileUp,
+  KeyRound,
   LayoutDashboard,
   Package,
   PackagePlus,
@@ -32,6 +33,7 @@ const userNav = [
   { href: "/iade-takip", label: "İade Takip", icon: PackageMinus },
   { href: "/stok-takibi", label: "Stok Takibi", icon: Warehouse },
   { href: "/raporlar", label: "Raporlar", icon: ClipboardList },
+  { href: "/sifre", label: "Şifre Değiştir", icon: KeyRound },
 ];
 
 /** Yönetici: ekleme / silme / güncelleme / düzeltme */
