@@ -7,6 +7,7 @@ Web tabanlı yönetim paneli (Next.js, TypeScript, Tailwind, shadcn/ui, Supabase
 - Giriş / kayıt başvurusu (her zaman **pending**; otomatik admin yok)
 - Yönetici paneli: kullanıcı davet, onay/red, şifre sıfırlama, admin yetkisi verme/kaldırma, pasife alma, silme
 - Şifre Değiştir: her kullanıcı kendi şifresini değiştirebilir (`/sifre`)
+- Ödemeler: tedarikçiye ödeme kaydı; kalan borç = alış − ödeme (Panel / Hesap Özeti)
 - Birincil yönetici (`mcdnms27@gmail.com`) düşürülemez / silinemez
 - Tedarikçiler, ürünler, stok hareketleri, Excel içe aktarım
 - Raporlar: günlük / aylık (günlere göre accordion), filtreler, Excel ve PDF

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Banknote,
   ClipboardList,
   FileUp,
   KeyRound,
@@ -30,6 +31,7 @@ const userNav = [
   { href: "/siparislerim", label: "Siparişlerim", icon: ShoppingBag },
   { href: "/satin-alma", label: "Satın Alma", icon: Truck },
   { href: "/hesap-ozeti", label: "Hesap Özeti", icon: Wallet },
+  { href: "/odemeler", label: "Ödemeler", icon: Banknote },
   { href: "/iade-takip", label: "İade Takip", icon: PackageMinus },
   { href: "/stok-takibi", label: "Stok Takibi", icon: Warehouse },
   { href: "/raporlar", label: "Raporlar", icon: ClipboardList },

@@ -20,6 +20,10 @@ export default async function DashboardPage() {
     stockCost: 0,
     monthPurchase: 0,
     totalInCount: 0,
+    totalPurchases: 0,
+    totalPaid: 0,
+    totalRemaining: 0,
+    paymentsTableMissing: false,
     recentIns: [] as Array<{
       id: string;
       name: string;
@@ -32,6 +36,8 @@ export default async function DashboardPage() {
     bySupplierDebt: [] as Array<{
       supplierId: string;
       name: string;
+      purchased: number;
+      paid: number;
       total: number;
     }>,
   };
@@ -76,33 +82,38 @@ export default async function DashboardPage() {
         <StatCard
           label="Son 7 gün giriş"
           value={`${stats.openInCount} hareket`}
+          hint="Depo giriş hareketi"
           icon={<ShoppingCart className="size-5 text-[var(--melaris-brand)]" />}
         />
         <StatCard
           label="Stok maliyeti"
           value={formatMoneyTRY(stats.stockCost)}
+          hint="Depodaki ürün × alış fiyatı"
           valueClass="text-destructive"
           icon={<Wallet className="size-5 text-destructive" />}
         />
         <StatCard
           label="Bu ay alış"
           value={formatMoneyTRY(stats.monthPurchase)}
+          hint="Bu ay yapılan sipariş tutarı"
           icon={<TrendingUp className="size-5 text-[var(--melaris-brand-dark)]" />}
         />
         <StatCard
-          label="Toplam alış hareketi"
-          value={`${stats.totalInCount} kayıt`}
+          label="Kalan tedarikçi borcu"
+          value={formatMoneyTRY(stats.totalRemaining)}
+          hint="Alış − ödemeler"
+          valueClass="text-destructive"
           icon={<BarChart3 className="size-5 text-muted-foreground" />}
         />
       </div>
 
       <div className="grid gap-3 lg:grid-cols-3">
         <PayCard
-          title="En yüksek tedarikçi tutarı"
+          title="En yüksek kalan borç"
           amount={topDebt}
           note={
             stats.bySupplierDebt[0]
-              ? stats.bySupplierDebt[0].name
+              ? `${stats.bySupplierDebt[0].name} · ödenen ${formatMoneyTRY(stats.bySupplierDebt[0].paid)}`
               : "Henüz alış yok"
           }
           tone="danger"
@@ -111,14 +122,18 @@ export default async function DashboardPage() {
         <PayCard
           title="İkinci tedarikçi"
           amount={secondDebt}
-          note={stats.bySupplierDebt[1]?.name ?? "—"}
+          note={
+            stats.bySupplierDebt[1]
+              ? `${stats.bySupplierDebt[1].name} · ödenen ${formatMoneyTRY(stats.bySupplierDebt[1].paid)}`
+              : "—"
+          }
           tone="warn"
           icon={<Package className="size-5" />}
         />
         <PayCard
           title="Diğer tedarikçiler"
           amount={restDebt}
-          note={`${Math.max(0, stats.bySupplierDebt.length - 2)} tedarikçi`}
+          note={`${Math.max(0, stats.bySupplierDebt.length - 2)} tedarikçi · toplam ödenen ${formatMoneyTRY(stats.totalPaid)}`}
           tone="neutral"
           icon={<Wallet className="size-5" />}
         />
@@ -198,11 +213,13 @@ export default async function DashboardPage() {
 function StatCard({
   label,
   value,
+  hint,
   icon,
   valueClass,
 }: {
   label: string;
   value: string;
+  hint?: string;
   icon: React.ReactNode;
   valueClass?: string;
 }) {
@@ -215,6 +232,9 @@ function StatCard({
       <p className={`text-xl font-semibold tabular-nums ${valueClass ?? ""}`}>
         {value}
       </p>
+      {hint && (
+        <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>
+      )}
     </div>
   );
 }

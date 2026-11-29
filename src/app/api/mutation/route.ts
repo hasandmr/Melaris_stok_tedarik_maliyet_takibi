@@ -39,6 +39,10 @@ import {
   setUserStatusAction,
 } from "@/app/actions/users";
 import { changeOwnPasswordAction } from "@/app/actions/auth";
+import {
+  createSupplierPaymentAction,
+  deleteSupplierPaymentAction,
+} from "@/app/actions/payments";
 import { commitProductImportAction } from "@/app/actions/import-products";
 
 type Result = { error?: string; success?: string };
@@ -125,6 +129,10 @@ const handlers: Record<string, Handler> = {
       String(a.confirmation ?? ""),
     );
   },
+  createSupplierPayment: (args) =>
+    createSupplierPaymentAction({}, toFormData(args)),
+  deleteSupplierPayment: (args) =>
+    deleteSupplierPaymentAction(String(obj(args).id ?? "")),
 };
 
 export async function POST(request: Request) {

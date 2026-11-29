@@ -1,5 +1,6 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { isSupabaseConfigured } from "@/lib/env";
+import { sumPaymentsBySupplier } from "@/lib/payments";
 import { istanbulDayBounds, istanbulTodayIsoDate } from "@/lib/reports";
 
 const TZ = "Europe/Istanbul";
@@ -10,6 +11,10 @@ function emptyStats() {
     stockCost: 0,
     monthPurchase: 0,
     totalInCount: 0,
+    totalPurchases: 0,
+    totalPaid: 0,
+    totalRemaining: 0,
+    paymentsTableMissing: false,
     recentIns: [] as Array<{
       id: string;
       name: string;
@@ -22,6 +27,9 @@ function emptyStats() {
     bySupplierDebt: [] as Array<{
       supplierId: string;
       name: string;
+      purchased: number;
+      paid: number;
+      /** Kalan borç = alış − ödeme (eksiye düşmez) */
       total: number;
     }>,
   };
@@ -46,20 +54,13 @@ export async function getPanelDashboardStats() {
     const monthStart = `${today.slice(0, 7)}-01`;
     const { startIso: monthStartIso } = istanbulDayBounds(monthStart);
 
-    const [{ data: products }, { data: movements }] = await Promise.all([
+    const [{ data: products }, paymentsSum] = await Promise.all([
       supabase
         .from("products")
         .select("stock_qty, purchase_price")
         .eq("is_active", true)
         .limit(5000),
-      supabase
-        .from("stock_movements")
-        .select(
-          "id, product_name_snapshot, moved_at, total_amount, quantity, movement_type, supplier_id, suppliers(id, name)",
-        )
-        .eq("movement_type", "in")
-        .order("moved_at", { ascending: false })
-        .limit(400),
+      sumPaymentsBySupplier(),
     ]);
 
     let stockCost = 0;
@@ -68,7 +69,34 @@ export async function getPanelDashboardStats() {
         (Number(p.stock_qty) || 0) * (Number(p.purchase_price) || 0);
     }
 
-    const ins = movements ?? [];
+    // Tüm alış (in) hareketlerini sayfalı çek — borç hesabı için
+    type InRow = {
+      id: string;
+      product_name_snapshot: string;
+      moved_at: string;
+      total_amount: number;
+      quantity: number;
+      supplier_id: string;
+      suppliers: { id?: string; name?: string } | { name?: string }[] | null;
+    };
+    const ins: InRow[] = [];
+    const pageSize = 1000;
+    for (let from = 0; from < 100_000; from += pageSize) {
+      const { data, error } = await supabase
+        .from("stock_movements")
+        .select(
+          "id, product_name_snapshot, moved_at, total_amount, quantity, supplier_id, suppliers(id, name)",
+        )
+        .eq("movement_type", "in")
+        .order("moved_at", { ascending: false })
+        .range(from, from + pageSize - 1);
+      if (error || !data?.length) break;
+      for (const m of data) {
+        ins.push(m as unknown as InRow);
+      }
+      if (data.length < pageSize) break;
+    }
+
     const monthIns = ins.filter(
       (m) => new Date(m.moved_at).toISOString() >= monthStartIso,
     );
@@ -81,35 +109,74 @@ export async function getPanelDashboardStats() {
     let monthPurchase = 0;
     for (const m of monthIns) monthPurchase += Number(m.total_amount) || 0;
 
-    const debtMap = new Map<string, { name: string; total: number }>();
+    const purchaseMap = new Map<string, { name: string; purchased: number }>();
+    let totalPurchases = 0;
     for (const m of ins) {
-      const sid = m.supplier_id as string;
-      const name = supplierName(
-        m.suppliers as { name?: string } | { name?: string }[] | null,
-        "Tedarikçi",
-      );
-      const cur = debtMap.get(sid) ?? { name, total: 0 };
-      cur.total += Number(m.total_amount) || 0;
-      debtMap.set(sid, cur);
+      const sid = m.supplier_id;
+      const name = supplierName(m.suppliers, "Tedarikçi");
+      const cur = purchaseMap.get(sid) ?? { name, purchased: 0 };
+      const amt = Number(m.total_amount) || 0;
+      cur.purchased += amt;
+      totalPurchases += amt;
+      purchaseMap.set(sid, cur);
     }
-    const bySupplierDebt = [...debtMap.entries()]
-      .map(([supplierId, v]) => ({
-        supplierId,
-        name: v.name,
-        total: v.total,
-      }))
+
+    const paidMap = paymentsSum.bySupplier;
+    const totalPaid = paymentsSum.total;
+
+    const supplierIds = new Set([
+      ...purchaseMap.keys(),
+      ...paidMap.keys(),
+    ]);
+    const bySupplierDebt = [...supplierIds]
+      .map((supplierId) => {
+        const purchased = purchaseMap.get(supplierId)?.purchased ?? 0;
+        const name =
+          purchaseMap.get(supplierId)?.name ??
+          "Tedarikçi";
+        const paid = paidMap.get(supplierId) ?? 0;
+        const remaining = Math.max(0, purchased - paid);
+        return {
+          supplierId,
+          name,
+          purchased,
+          paid,
+          total: remaining,
+        };
+      })
       .sort((a, b) => b.total - a.total);
 
+    // Ödeme var ama alış listesinde isim yoksa suppliers’tan doldur
+    const missingNames = bySupplierDebt.filter(
+      (s) => s.name === "Tedarikçi" && paidMap.has(s.supplierId),
+    );
+    if (missingNames.length) {
+      const { data: suppliers } = await supabase
+        .from("suppliers")
+        .select("id, name")
+        .in(
+          "id",
+          missingNames.map((s) => s.supplierId),
+        );
+      const nameById = new Map(
+        (suppliers ?? []).map((s) => [s.id as string, s.name as string]),
+      );
+      for (const row of bySupplierDebt) {
+        if (row.name === "Tedarikçi" && nameById.has(row.supplierId)) {
+          row.name = nameById.get(row.supplierId)!;
+        }
+      }
+    }
+
+    const totalRemaining = bySupplierDebt.reduce((s, x) => s + x.total, 0);
+
     const recentIns = ins.slice(0, 6).map((m) => ({
-      id: m.id as string,
-      name: m.product_name_snapshot as string,
-      movedAt: m.moved_at as string,
+      id: m.id,
+      name: m.product_name_snapshot,
+      movedAt: m.moved_at,
       amount: Number(m.total_amount) || 0,
       qty: Number(m.quantity) || 0,
-      supplier: supplierName(
-        m.suppliers as { name?: string } | { name?: string }[] | null,
-        "—",
-      ),
+      supplier: supplierName(m.suppliers, "—"),
     }));
 
     const trendMap = new Map<string, number>();
@@ -153,6 +220,10 @@ export async function getPanelDashboardStats() {
       stockCost,
       monthPurchase,
       totalInCount: ins.length,
+      totalPurchases,
+      totalPaid,
+      totalRemaining,
+      paymentsTableMissing: Boolean(paymentsSum.tableMissing),
       recentIns,
       trend: trendTr,
       bySupplierDebt,
@@ -174,7 +245,6 @@ export async function getSupplierProductCounts(): Promise<
       .select("id, name, is_active")
       .order("name");
 
-    // PostgREST ~1000 satır limiti — sayfalı çek, yoksa bazı tedarikçiler 0 görünür
     const counts = new Map<string, number>();
     const pageSize = 1000;
     for (let from = 0; from < 50000; from += pageSize) {

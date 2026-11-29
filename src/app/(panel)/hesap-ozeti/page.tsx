@@ -10,57 +10,52 @@ export default async function HesapOzetiPage() {
     listStockMovements({ limit: 150 }),
   ]);
 
-  const totalDebt = stats.bySupplierDebt.reduce((s, x) => s + x.total, 0);
-  const collections = movements
-    .filter((m) => m.movement_type === "out")
-    .reduce((s, m) => s + (Number(m.total_amount) || 0), 0);
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Hesap Özeti</h1>
           <p className="text-sm text-muted-foreground">
-            Melaris Halı — tedarikçi bazlı alış özeti (stok hareketlerinden)
+            Alış, ödeme ve depo stok değeri · kalan borç = alış − ödeme
           </p>
         </div>
         <div className="flex gap-2">
+          <LinkButton href="/odemeler" size="sm">
+            Ödeme gir
+          </LinkButton>
           <LinkButton href="/raporlar" variant="outline" size="sm">
             Ekstre / Raporlar
-          </LinkButton>
-          <LinkButton href="/iade-takip" size="sm">
-            İade Takip
           </LinkButton>
         </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryTile
-          label="Güncel alış toplamı"
-          value={formatMoneyTRY(totalDebt)}
-          hint="Borç (girişler)"
+          label="Kalan borç"
+          value={formatMoneyTRY(stats.totalRemaining)}
+          hint="Alış − ödemeler"
           danger
         />
         <SummaryTile
           label="Stok maliyeti"
           value={formatMoneyTRY(stats.stockCost)}
-          hint="Mevcut depo"
+          hint="Depodaki ürün × alış fiyatı"
         />
         <SummaryTile
           label="Bu ay alış"
           value={formatMoneyTRY(stats.monthPurchase)}
-          hint="Ay başından beri"
+          hint="Ay başından beri sipariş"
         />
         <SummaryTile
-          label="Çıkış tutarı"
-          value={formatMoneyTRY(collections)}
-          hint="Depo çıkışları"
+          label="Toplam ödenen"
+          value={formatMoneyTRY(stats.totalPaid)}
+          hint="Tüm tedarikçi ödemeleri"
         />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-          <h2 className="mb-3 font-semibold">Tedarikçi bazlı alış</h2>
+          <h2 className="mb-3 font-semibold">Tedarikçi bakiyeleri</h2>
           <ul className="space-y-2">
             {stats.bySupplierDebt.length === 0 && (
               <li className="text-sm text-muted-foreground">Kayıt yok.</li>
@@ -68,27 +63,33 @@ export default async function HesapOzetiPage() {
             {stats.bySupplierDebt.map((s) => (
               <li
                 key={s.supplierId}
-                className="flex items-center justify-between rounded-xl bg-[var(--melaris-soft)] px-3 py-2"
+                className="rounded-xl bg-[var(--melaris-soft)] px-3 py-2"
               >
-                <span className="font-medium">{s.name}</span>
-                <span className="font-semibold text-destructive tabular-nums">
-                  {formatMoneyTRY(s.total)}
-                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium">{s.name}</span>
+                  <span className="font-semibold text-destructive tabular-nums">
+                    {formatMoneyTRY(s.total)}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Alış {formatMoneyTRY(s.purchased)} · Ödenen{" "}
+                  {formatMoneyTRY(s.paid)}
+                </p>
               </li>
             ))}
           </ul>
           <div className="mt-4 border-t border-border pt-3 text-sm">
             <div className="flex justify-between">
-              <span>Net alış bakiyesi</span>
+              <span>Net kalan borç</span>
               <span className="font-semibold text-destructive tabular-nums">
-                {formatMoneyTRY(totalDebt)}
+                {formatMoneyTRY(stats.totalRemaining)}
               </span>
             </div>
           </div>
         </section>
 
         <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-          <h2 className="mb-3 font-semibold">Ödeme & borç trendi (6 ay)</h2>
+          <h2 className="mb-3 font-semibold">Alış trendi (6 ay)</h2>
           <div className="flex h-40 items-end gap-2">
             {stats.trend.map((t) => {
               const max = Math.max(1, ...stats.trend.map((x) => x.amount));

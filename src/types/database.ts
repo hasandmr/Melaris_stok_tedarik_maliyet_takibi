@@ -30,6 +30,18 @@ export type Supplier = {
   updated_at: string;
 };
 
+/** Tedarikçiye yapılan ödeme kaydı. */
+export type SupplierPayment = {
+  id: string;
+  supplier_id: string;
+  amount: number;
+  paid_at: string;
+  note: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Product = {
   id: string;
   name: string;
