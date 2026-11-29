@@ -17,7 +17,6 @@ export default async function DashboardPage() {
   let profile = null;
   let stats = {
     openInCount: 0,
-    stockCost: 0,
     monthPurchase: 0,
     totalInCount: 0,
     totalPurchases: 0,
@@ -86,13 +85,6 @@ export default async function DashboardPage() {
           icon={<ShoppingCart className="size-5 text-[var(--melaris-brand)]" />}
         />
         <StatCard
-          label="Stok maliyeti"
-          value={formatMoneyTRY(stats.stockCost)}
-          hint="Depodaki ürün × alış fiyatı"
-          valueClass="text-destructive"
-          icon={<Wallet className="size-5 text-destructive" />}
-        />
-        <StatCard
           label="Bu ay alış"
           value={formatMoneyTRY(stats.monthPurchase)}
           hint="Bu ay yapılan sipariş tutarı"
@@ -104,6 +96,12 @@ export default async function DashboardPage() {
           hint="Alış − ödemeler"
           valueClass="text-destructive"
           icon={<BarChart3 className="size-5 text-muted-foreground" />}
+        />
+        <StatCard
+          label="Toplam ödenen"
+          value={formatMoneyTRY(stats.totalPaid)}
+          hint="Tüm tedarikçi ödemeleri"
+          icon={<Wallet className="size-5 text-[var(--melaris-brand)]" />}
         />
       </div>
 

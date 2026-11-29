@@ -8,7 +8,6 @@ const TZ = "Europe/Istanbul";
 function emptyStats() {
   return {
     openInCount: 0,
-    stockCost: 0,
     monthPurchase: 0,
     totalInCount: 0,
     totalPurchases: 0,
@@ -54,20 +53,7 @@ export async function getPanelDashboardStats() {
     const monthStart = `${today.slice(0, 7)}-01`;
     const { startIso: monthStartIso } = istanbulDayBounds(monthStart);
 
-    const [{ data: products }, paymentsSum] = await Promise.all([
-      supabase
-        .from("products")
-        .select("stock_qty, purchase_price")
-        .eq("is_active", true)
-        .limit(5000),
-      sumPaymentsBySupplier(),
-    ]);
-
-    let stockCost = 0;
-    for (const p of products ?? []) {
-      stockCost +=
-        (Number(p.stock_qty) || 0) * (Number(p.purchase_price) || 0);
-    }
+    const paymentsSum = await sumPaymentsBySupplier();
 
     // Tüm alış (in) hareketlerini sayfalı çek — borç hesabı için
     type InRow = {
@@ -217,7 +203,6 @@ export async function getPanelDashboardStats() {
 
     return {
       openInCount,
-      stockCost,
       monthPurchase,
       totalInCount: ins.length,
       totalPurchases,

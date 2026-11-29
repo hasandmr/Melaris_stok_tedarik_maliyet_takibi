@@ -16,7 +16,7 @@ export default async function HesapOzetiPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Hesap Özeti</h1>
           <p className="text-sm text-muted-foreground">
-            Alış, ödeme ve depo stok değeri · kalan borç = alış − ödeme
+            Alış ve ödeme özeti · kalan borç = alış − ödeme
           </p>
         </div>
         <div className="flex gap-2">
@@ -37,14 +37,14 @@ export default async function HesapOzetiPage() {
           danger
         />
         <SummaryTile
-          label="Stok maliyeti"
-          value={formatMoneyTRY(stats.stockCost)}
-          hint="Depodaki ürün × alış fiyatı"
-        />
-        <SummaryTile
           label="Bu ay alış"
           value={formatMoneyTRY(stats.monthPurchase)}
           hint="Ay başından beri sipariş"
+        />
+        <SummaryTile
+          label="Toplam alış"
+          value={formatMoneyTRY(stats.totalPurchases)}
+          hint="Tüm dönem siparişleri"
         />
         <SummaryTile
           label="Toplam ödenen"
