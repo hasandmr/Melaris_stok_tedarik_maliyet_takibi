@@ -1,16 +1,28 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { formatInTimeZone } from "date-fns-tz";
+import { tr } from "date-fns/locale";
+import { ChevronLeft, ChevronRight, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { FaultyPlatform, FaultyProductTracking } from "@/types/database";
 import { FAULTY_PLATFORMS } from "@/types/database";
+import { istanbulMonthKey, shiftMonthKey } from "@/lib/return-dates";
 import { runMutation } from "@/lib/client-mutation";
+
+function faultyRecordMonthKey(row: { created_at: string }): string {
+  const d = new Date(row.created_at);
+  if (Number.isNaN(d.getTime())) return istanbulMonthKey();
+  return istanbulMonthKey(d);
+}
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
+
+const TZ = "Europe/Istanbul";
 
 const SETUP_SQL = `create table if not exists public.faulty_product_tracking (
   id uuid primary key default gen_random_uuid(),
@@ -64,9 +76,23 @@ const emptyDraft = (): Draft => ({
 
 type Props = {
   rows: FaultyProductTracking[];
+  months: string[];
+  monthKey: string;
+  maxMonth: string;
+  nameQuery: string;
+  searching: boolean;
   tableMissing?: boolean;
   loadError?: string;
 };
+
+function monthTitle(monthKey: string): string {
+  return formatInTimeZone(
+    new Date(`${monthKey}-01T12:00:00+03:00`),
+    TZ,
+    "MMMM yyyy",
+    { locale: tr },
+  );
+}
 
 function CellInput({
   value,
@@ -105,42 +131,65 @@ function CellInput({
 
 export function FaultyProductTrackingView({
   rows: serverRows,
+  months,
+  monthKey,
+  maxMonth,
+  nameQuery,
+  searching,
   tableMissing,
   loadError,
 }: Props) {
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [navPending, startNav] = useTransition();
   const [rows, setRows] = useState(serverRows);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
-  const [filter, setFilter] = useState("");
   const [mode, setMode] = useState<FilterMode>("open");
+  const [searchInput, setSearchInput] = useState(nameQuery);
 
   useEffect(() => {
     setRows(serverRows);
   }, [serverRows]);
 
+  useEffect(() => {
+    setSearchInput(nameQuery);
+  }, [nameQuery]);
+
+  const monthIndex = Math.max(0, months.indexOf(monthKey));
+  const nextCandidate = shiftMonthKey(monthKey, 1);
+  const newerMonth = nextCandidate <= maxMonth ? nextCandidate : null;
+  const olderMonth = shiftMonthKey(monthKey, -1);
+
+  function goMonth(next: string) {
+    startNav(() => {
+      router.push(`/hatali-urun-takip?ay=${next}`);
+    });
+  }
+
+  function runNameSearch(raw: string) {
+    const q = raw.trim();
+    startNav(() => {
+      if (q.length < 2) {
+        router.push(`/hatali-urun-takip?ay=${monthKey}`);
+        return;
+      }
+      router.push(`/hatali-urun-takip?q=${encodeURIComponent(q)}`);
+    });
+  }
+
+  function clearSearch() {
+    setSearchInput("");
+    startNav(() => {
+      router.push(`/hatali-urun-takip?ay=${monthKey}`);
+    });
+  }
+
   const filtered = useMemo(() => {
     let list = rows;
     if (mode === "open") list = list.filter((r) => !r.completed);
     if (mode === "done") list = list.filter((r) => r.completed);
-    const q = filter.trim().toLocaleLowerCase("tr-TR");
-    if (!q) return list;
-    return list.filter((r) =>
-      [
-        r.platform,
-        r.customer_name,
-        r.phone,
-        r.product_name,
-        r.complaint,
-        r.status_text,
-        r.new_product_out,
-        r.final_status,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLocaleLowerCase("tr-TR")
-        .includes(q),
-    );
-  }, [rows, filter, mode]);
+    return list;
+  }, [rows, mode]);
 
   const stats = useMemo(
     () => ({
@@ -180,7 +229,7 @@ export function FaultyProductTrackingView({
       }
       toast.success(res.success ?? "Eklendi");
       setDraft(emptyDraft());
-      window.location.reload();
+      window.location.assign(`/hatali-urun-takip?ay=${monthKey}`);
     });
   }
 
@@ -283,6 +332,8 @@ export function FaultyProductTrackingView({
       </Alert>
     );
   }
+
+  const colSpan = searching ? 13 : 12;
 
   return (
     <div className="space-y-4">
@@ -420,55 +471,126 @@ export function FaultyProductTrackingView({
           </div>
         </div>
         <div className="mt-4">
-          <Button
-            type="button"
-            disabled={pending}
-            onClick={addRow}
-          >
+          <Button type="button" disabled={pending} onClick={addRow}>
             <Plus className="mr-1.5 size-4" />
             {pending ? "Kaydediliyor…" : "Kayıt ekle"}
           </Button>
         </div>
       </section>
 
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3 py-2.5 shadow-sm">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={searching || !olderMonth || navPending}
+          onClick={() => olderMonth && goMonth(olderMonth)}
+        >
+          <ChevronLeft className="size-4" />
+          Önceki ay
+        </Button>
+        <div className="min-w-0 text-center">
+          {searching ? (
+            <>
+              <p className="font-semibold">İsim araması</p>
+              <p className="text-xs text-muted-foreground">
+                “{nameQuery}” · {stats.total} sonuç · tüm aylar
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="font-semibold capitalize">
+                {monthTitle(monthKey)}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {stats.total} kayıt · açık {stats.open} · tamam {stats.done}
+                {months.length > 1 &&
+                  ` · sayfa ${Math.max(monthIndex, 0) + 1}/${months.length}`}
+              </p>
+            </>
+          )}
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={searching || !newerMonth || navPending}
+          onClick={() => newerMonth && goMonth(newerMonth)}
+        >
+          Sonraki ay
+          <ChevronRight className="size-4" />
+        </Button>
+      </div>
+
+      <div className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-3 shadow-sm sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="h-9 pl-9"
+            placeholder="Müşteri veya ürün adı ile tüm aylarda ara (en az 2 harf)…"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") runNameSearch(searchInput);
+            }}
+          />
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <Button
+            type="button"
+            size="sm"
+            disabled={navPending || searchInput.trim().length < 2}
+            onClick={() => runNameSearch(searchInput)}
+          >
+            Ara
+          </Button>
+          {searching && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={navPending}
+              onClick={clearSearch}
+            >
+              <X className="size-4" />
+              Temizle
+            </Button>
+          )}
+        </div>
+      </div>
+
       <section className="rounded-2xl border border-border bg-card shadow-sm">
         <div className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-semibold">Takip listesi</h2>
+            <h2 className="font-semibold">
+              {searching ? "Arama sonuçları" : "Takip listesi"}
+            </h2>
             <span className="text-xs text-muted-foreground">
               Açık {stats.open} · Tamam {stats.done} · Toplam {stats.total}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex rounded-lg border border-border p-0.5 text-xs">
-              {(
-                [
-                  ["open", "Açık"],
-                  ["done", "Tamamlanan"],
-                  ["all", "Tümü"],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={cn(
-                    "rounded-md px-2.5 py-1.5 transition-colors",
-                    mode === key
-                      ? "bg-[var(--melaris-brand)] text-white"
-                      : "text-muted-foreground hover:bg-muted",
-                  )}
-                  onClick={() => setMode(key)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <Input
-              className="h-8 w-full sm:w-56"
-              placeholder="Ara…"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            />
+          <div className="flex rounded-lg border border-border p-0.5 text-xs">
+            {(
+              [
+                ["open", "Açık"],
+                ["done", "Tamamlanan"],
+                ["all", "Tümü"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className={cn(
+                  "rounded-md px-2.5 py-1.5 transition-colors",
+                  mode === key
+                    ? "bg-[var(--melaris-brand)] text-white"
+                    : "text-muted-foreground hover:bg-muted",
+                )}
+                onClick={() => setMode(key)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -476,6 +598,9 @@ export function FaultyProductTrackingView({
           <table className="w-full min-w-[1100px] text-sm">
             <thead>
               <tr className="border-b text-left text-muted-foreground">
+                {searching && (
+                  <th className="p-2 font-medium whitespace-nowrap">Ay</th>
+                )}
                 <th className="p-2 font-medium">Platform</th>
                 <th className="p-2 font-medium">Müşteri adı</th>
                 <th className="p-2 font-medium">Telefon</th>
@@ -494,14 +619,16 @@ export function FaultyProductTrackingView({
               {filtered.length === 0 && (
                 <tr>
                   <td
-                    colSpan={12}
+                    colSpan={colSpan}
                     className="p-8 text-center text-muted-foreground"
                   >
-                    {mode === "open"
-                      ? "Açık kayıt yok."
-                      : mode === "done"
-                        ? "Tamamlanan kayıt yok."
-                        : "Henüz kayıt yok."}
+                    {searching
+                      ? "Bu isme ait kayıt bulunamadı."
+                      : mode === "open"
+                        ? "Bu ayda açık kayıt yok."
+                        : mode === "done"
+                          ? "Bu ayda tamamlanan kayıt yok."
+                          : "Bu ayda henüz kayıt yok."}
                   </td>
                 </tr>
               )}
@@ -515,6 +642,20 @@ export function FaultyProductTrackingView({
                       : "bg-white hover:bg-muted/20",
                   )}
                 >
+                  {searching && (
+                    <td className="p-2 align-middle whitespace-nowrap text-xs text-muted-foreground">
+                      <button
+                        type="button"
+                        className="underline-offset-2 hover:underline"
+                        onClick={() =>
+                          goMonth(faultyRecordMonthKey(r))
+                        }
+                        title="Bu aya git"
+                      >
+                        {monthTitle(faultyRecordMonthKey(r))}
+                      </button>
+                    </td>
+                  )}
                   <td className="p-1.5 align-top">
                     <select
                       className={cn(
