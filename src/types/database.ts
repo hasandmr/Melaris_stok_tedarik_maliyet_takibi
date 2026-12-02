@@ -161,6 +161,36 @@ export type ReturnTracking = {
   updated_at: string;
 };
 
+/** Hatalı / yanlış giden ürün takip platformları */
+export const FAULTY_PLATFORMS = [
+  "Trendyol",
+  "Hepsiburada",
+  "Cari",
+  "Web",
+] as const;
+
+export type FaultyPlatform = (typeof FAULTY_PLATFORMS)[number];
+
+/** Google E-Tablo’daki Hatalı Ürün Takip satırı */
+export type FaultyProductTracking = {
+  id: string;
+  platform: string;
+  customer_name: string;
+  phone: string | null;
+  product_name: string;
+  complaint: string | null;
+  status_text: string | null;
+  new_product_out: string | null;
+  ship_out_on: string | null;
+  arrive_on: string | null;
+  final_status: string | null;
+  /** true = operasyon tamam → kırmızı satır */
+  completed: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 /** Depoya fazla çekilen satış ürünleri (ÜRÜN ADI / EBAT / ADET). */
 export type StockTrackingItem = {
   id: string;

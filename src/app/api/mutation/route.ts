@@ -14,6 +14,11 @@ import {
   toggleReturnFlagsAction,
 } from "@/app/actions/returns";
 import {
+  deleteFaultyProductAction,
+  saveFaultyProductAction,
+  toggleFaultyCompletedAction,
+} from "@/app/actions/faulty-products";
+import {
   createStockMovementAction,
   reverseStockMovementAction,
 } from "@/app/actions/stock";
@@ -81,6 +86,16 @@ const handlers: Record<string, Handler> = {
   toggleReturn: (args) => toggleReturnFlagsAction(obj(args) as never),
   deleteReturn: (args) =>
     deleteReturnTrackingAction(String(obj(args).id ?? "")),
+  saveFaultyProduct: (args) => saveFaultyProductAction(obj(args) as never),
+  toggleFaultyCompleted: (args) => {
+    const a = obj(args);
+    return toggleFaultyCompletedAction({
+      id: String(a.id ?? ""),
+      completed: Boolean(a.completed),
+    });
+  },
+  deleteFaultyProduct: (args) =>
+    deleteFaultyProductAction(String(obj(args).id ?? "")),
   reverseStockMovement: (args) =>
     reverseStockMovementAction(String(obj(args).id ?? "")),
   createStockMovement: (args) => createStockMovementAction({}, toFormData(args)),

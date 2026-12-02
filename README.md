@@ -16,6 +16,7 @@ Web tabanlı yönetim paneli (Next.js, TypeScript, Tailwind, shadcn/ui, Supabase
 - Siparişlerim: kim adına (ad soyad) görünümü; admin Kayıt Düzelt’te ad soyad düzenleme
 - İade takip: e-ticaret iadeleri (kargo, müşteri, ebat, onay/tamamlandı renkleri)
 - Stok takibi: depo satış stoku (ürün adı / ebat / adet, seri filtre, çok sütunlu görünüm)
+- Hatalı Ürün Takip: platform / müşteri / şikayet / çıkış-geliş; kırmızı + üstü çizili = operasyon tamam (`20260330130000_faulty_product_tracking.sql`)
 - Kalite bazlı m² fiyat güncelleme (ürün yönetimi)
 - Melaris logo ve kurumsal zeytin yeşili palet (`#84903C`) — turuncu tema yok
 - TR arayüz, ₺, tarihler `GG.AA.YYYY`, saat dilimi `Europe/Istanbul`
