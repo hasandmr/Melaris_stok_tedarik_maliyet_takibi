@@ -1,12 +1,18 @@
 import { isSupabaseConfigured } from "@/lib/env";
-import type { SupplierPayment } from "@/types/database";
+import type { PaymentCurrency, SupplierPayment } from "@/types/database";
+import { paymentAmountTry } from "@/lib/payment-amount";
 
 export type SupplierPaymentRow = SupplierPayment & {
   suppliers?: { id: string; name: string } | null;
 };
 
+export { paymentAmountTry };
+
 function isMissingPaymentsTable(message?: string) {
-  return /supplier_payments/i.test(message ?? "") && /does not exist|schema cache/i.test(message ?? "");
+  return (
+    /supplier_payments/i.test(message ?? "") &&
+    /does not exist|schema cache/i.test(message ?? "")
+  );
 }
 
 /** Tedarikçi ödemelerini listeler (yeniden eskiye). */
@@ -35,7 +41,7 @@ export async function listSupplierPayments(
   }
 }
 
-/** Tedarikçi başına ödeme toplamı. */
+/** Tedarikçi başına ödeme toplamı (TL). */
 export async function sumPaymentsBySupplier(): Promise<{
   bySupplier: Map<string, number>;
   total: number;
@@ -52,9 +58,32 @@ export async function sumPaymentsBySupplier(): Promise<{
     for (let from = 0; from < 100_000; from += pageSize) {
       const { data, error } = await supabase
         .from("supplier_payments")
-        .select("supplier_id, amount")
+        .select("supplier_id, amount, amount_try, currency, exchange_rate")
         .range(from, from + pageSize - 1);
       if (error) {
+        // Eski şema: amount_try yoksa yalnızca amount
+        if (/amount_try|currency|exchange_rate/i.test(error.message ?? "")) {
+          const fallback = await supabase
+            .from("supplier_payments")
+            .select("supplier_id, amount")
+            .range(from, from + pageSize - 1);
+          if (fallback.error) {
+            return {
+              bySupplier,
+              total,
+              tableMissing: isMissingPaymentsTable(fallback.error.message),
+            };
+          }
+          if (!fallback.data?.length) break;
+          for (const row of fallback.data) {
+            const sid = row.supplier_id as string;
+            const amt = Number(row.amount) || 0;
+            bySupplier.set(sid, (bySupplier.get(sid) ?? 0) + amt);
+            total += amt;
+          }
+          if (fallback.data.length < pageSize) break;
+          continue;
+        }
         return {
           bySupplier,
           total,
@@ -64,7 +93,7 @@ export async function sumPaymentsBySupplier(): Promise<{
       if (!data?.length) break;
       for (const row of data) {
         const sid = row.supplier_id as string;
-        const amt = Number(row.amount) || 0;
+        const amt = paymentAmountTry(row);
         bySupplier.set(sid, (bySupplier.get(sid) ?? 0) + amt);
         total += amt;
       }
@@ -74,4 +103,8 @@ export async function sumPaymentsBySupplier(): Promise<{
   } catch {
     return { bySupplier, total };
   }
+}
+
+export function formatPaymentLabel(currency: PaymentCurrency): string {
+  return currency === "USD" ? "USD" : "TL";
 }

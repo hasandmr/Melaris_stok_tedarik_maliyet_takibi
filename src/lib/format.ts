@@ -38,6 +38,16 @@ export function formatMoneyTRY(value: number | null | undefined): string {
   }).format(value);
 }
 
+export function formatMoneyUSD(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
 export function formatNumberTR(
   value: number | null | undefined,
   digits = 2,

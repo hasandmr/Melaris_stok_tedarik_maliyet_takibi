@@ -30,11 +30,19 @@ export type Supplier = {
   updated_at: string;
 };
 
+export type PaymentCurrency = "TRY" | "USD";
+
 /** Tedarikçiye yapılan ödeme kaydı. */
 export type SupplierPayment = {
   id: string;
   supplier_id: string;
+  /** Ödenen tutar (currency biriminde) */
   amount: number;
+  currency?: PaymentCurrency | null;
+  /** 1 USD = X TRY; TRY ödemede 1 */
+  exchange_rate?: number | null;
+  /** Borç hesabı için TL karşılığı */
+  amount_try?: number | null;
   paid_at: string;
   note: string | null;
   created_by: string | null;

@@ -7,7 +7,8 @@ Web tabanlı yönetim paneli (Next.js, TypeScript, Tailwind, shadcn/ui, Supabase
 - Giriş / kayıt başvurusu (her zaman **pending**; otomatik admin yok)
 - Yönetici paneli: kullanıcı davet, onay/red, şifre sıfırlama, admin yetkisi verme/kaldırma, pasife alma, silme
 - Şifre Değiştir: her kullanıcı kendi şifresini değiştirebilir (`/sifre`)
-- Ödemeler: tedarikçiye ödeme kaydı; kalan borç = alış − ödeme (Panel / Hesap Özeti)
+- Ödemeler: TL veya USD (elle girilen kur); kalan borç = alış − ödeme TL karşılığı (Panel / Hesap Özeti)
+- USD için Supabase’te `20260330120000_supplier_payments_currency.sql` migration’ını çalıştırın
 - Birincil yönetici (`mcdnms27@gmail.com`) düşürülemez / silinemez
 - Tedarikçiler, ürünler, stok hareketleri, Excel içe aktarım
 - Raporlar: günlük / aylık (günlere göre accordion), filtreler, Excel ve PDF
