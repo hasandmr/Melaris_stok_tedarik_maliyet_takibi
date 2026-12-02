@@ -111,7 +111,8 @@ export function SupplierPaymentsPanel({
         <AlertDescription>
           Ödeme tablosu henüz kurulmamış. Supabase SQL Editor’de
           `20260329120000_supplier_payments.sql` migration’ını çalıştırın.
-          USD için ayrıca `20260330120000_supplier_payments_currency.sql`
+          USD için `20260330120000_supplier_payments_currency.sql`; insert
+          yetkisi için `20260330140000_supplier_payments_insert_admin_only.sql`
           gerekir.
         </AlertDescription>
       </Alert>

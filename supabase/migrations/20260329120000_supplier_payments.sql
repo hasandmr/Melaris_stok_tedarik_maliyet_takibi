@@ -30,9 +30,10 @@ create policy "supplier_payments_select_approved"
   using (public.is_approved_user());
 
 drop policy if exists "supplier_payments_insert_approved" on public.supplier_payments;
-create policy "supplier_payments_insert_approved"
+drop policy if exists "supplier_payments_insert_admin" on public.supplier_payments;
+create policy "supplier_payments_insert_admin"
   on public.supplier_payments for insert
-  with check (public.is_approved_user() and created_by = auth.uid());
+  with check (public.is_admin() and created_by = auth.uid());
 
 drop policy if exists "supplier_payments_update_admin" on public.supplier_payments;
 create policy "supplier_payments_update_admin"
