@@ -13,6 +13,19 @@ function clearCookies(request: Request, res: NextResponse) {
   }
 }
 
+/** Proxy arkasında doğru genel URL (Cursor apps.grok.bot vb.). */
+function publicOrigin(request: Request): string {
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  const host = forwardedHost ?? request.headers.get("host");
+  const proto =
+    request.headers.get("x-forwarded-proto") ??
+    (host?.includes("localhost") || host?.startsWith("127.")
+      ? "http"
+      : "https");
+  if (host) return `${proto}://${host.split(",")[0]!.trim()}`;
+  return new URL(request.url).origin;
+}
+
 async function clearAndRedirect(request: Request) {
   if (isSupabaseConfigured()) {
     try {
@@ -24,25 +37,44 @@ async function clearAndRedirect(request: Request) {
     }
   }
 
-  const url = new URL("/giris", request.url);
+  const url = new URL("/giris", publicOrigin(request));
   const res = NextResponse.redirect(url, 303);
   clearCookies(request, res);
   return res;
 }
 
-function sameOrigin(request: Request) {
+/**
+ * Form POST çıkışı: Origin ile request.url proxy’de uyuşmayabilir.
+ * Host / Sec-Fetch-Site ile aynı site doğrulanır.
+ */
+function allowLogoutPost(request: Request): boolean {
+  const site = request.headers.get("sec-fetch-site");
+  if (site === "cross-site") return false;
+  if (site === "same-origin" || site === "same-site" || site === "none") {
+    return true;
+  }
+
   const origin = request.headers.get("origin");
   if (!origin) return true;
+
   try {
-    return new URL(origin).origin === new URL(request.url).origin;
+    const originHost = new URL(origin).host;
+    const forwardedHost = request.headers.get("x-forwarded-host");
+    const host = (forwardedHost ?? request.headers.get("host") ?? "")
+      .split(",")[0]!
+      .trim();
+    if (host && originHost === host) return true;
+    // host:port karşılaştırması
+    if (host && originHost === host.split(":")[0]) return true;
   } catch {
     return false;
   }
+  return false;
 }
 
-/** Çıkış — yalnızca aynı kaynaktan POST (logout CSRF yok). */
+/** Çıkış — aynı siteden POST. */
 export async function POST(request: Request) {
-  if (!sameOrigin(request)) {
+  if (!allowLogoutPost(request)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   return clearAndRedirect(request);
@@ -53,5 +85,5 @@ export async function POST(request: Request) {
  * Yalnızca giriş sayfasına yönlendirir.
  */
 export async function GET(request: Request) {
-  return NextResponse.redirect(new URL("/giris", request.url), 303);
+  return NextResponse.redirect(new URL("/giris", publicOrigin(request)), 303);
 }
