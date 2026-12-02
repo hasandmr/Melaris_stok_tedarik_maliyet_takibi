@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
+import { isSupabaseConfigured } from "@/lib/env";
 
-function clearAndRedirect(request: Request) {
-  const url = new URL("/giris", request.url);
-  const res = NextResponse.redirect(url, 303);
-
+function clearCookies(request: Request, res: NextResponse) {
   const cookieHeader = request.headers.get("cookie") ?? "";
   const names = cookieHeader
     .split(";")
@@ -13,6 +11,23 @@ function clearAndRedirect(request: Request) {
   for (const name of names) {
     res.cookies.set(name, "", { path: "/", maxAge: 0 });
   }
+}
+
+async function clearAndRedirect(request: Request) {
+  // Mümkünse Supabase oturumunu kapat; başarısız olsa da çerezleri sil
+  if (isSupabaseConfigured()) {
+    try {
+      const { createClient } = await import("@/lib/supabase/server");
+      const supabase = await createClient();
+      await supabase.auth.signOut();
+    } catch {
+      /* çerez temizliği yine yapılır */
+    }
+  }
+
+  const url = new URL("/giris", request.url);
+  const res = NextResponse.redirect(url, 303);
+  clearCookies(request, res);
   return res;
 }
 
@@ -26,7 +41,7 @@ function sameOrigin(request: Request) {
   }
 }
 
-/** Yalnızca aynı kaynaktan POST — CSRF için GET kaldırıldı. */
+/** Çıkış / oturum temizle — Route Handler (Server Action RSC / E80 yok). */
 export async function POST(request: Request) {
   if (!sameOrigin(request)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -34,7 +49,7 @@ export async function POST(request: Request) {
   return clearAndRedirect(request);
 }
 
-/** Eski bağlantılar için: form olmadan da temizlesin ama aynı site şart. */
+/** Hata ekranı “Oturumu temizle” linki ve eski bağlantılar. */
 export async function GET(request: Request) {
   const fetchSite = request.headers.get("sec-fetch-site");
   if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {

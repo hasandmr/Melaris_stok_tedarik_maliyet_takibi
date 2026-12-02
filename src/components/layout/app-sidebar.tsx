@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Profile } from "@/types/database";
-import { logoutAction } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/cart";
 
@@ -149,7 +148,7 @@ export function AppSidebar({ profile }: { profile: Profile }) {
             </span>
           )}
         </button>
-        <form action={logoutAction}>
+        <form action="/api/clear-session" method="post">
           <Button
             type="submit"
             variant="ghost"

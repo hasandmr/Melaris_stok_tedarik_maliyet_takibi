@@ -79,17 +79,12 @@ export async function registerAction(
   };
 }
 
+/**
+ * @deprecated Server Action çıkışı yayın ortamında E80 üretebiliyor.
+ * UI `/api/clear-session` POST kullanmalı. Eski çağrılar için API’ye yönlendir.
+ */
 export async function logoutAction() {
-  try {
-    if (isSupabaseConfigured()) {
-      const { createClient } = await import("@/lib/supabase/server");
-      const supabase = await createClient();
-      await supabase.auth.signOut();
-    }
-  } catch {
-    // yine girişe dön
-  }
-  redirect("/giris");
+  redirect("/api/clear-session");
 }
 
 const changeOwnPasswordSchema = z

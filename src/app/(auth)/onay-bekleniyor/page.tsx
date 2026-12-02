@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { logoutAction } from "@/app/actions/auth";
 import { getCurrentProfile } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -33,7 +32,7 @@ export default async function OnayBekleniyorPage() {
         </p>
       )}
       <div className="flex gap-2">
-        <form action={logoutAction}>
+        <form action="/api/clear-session" method="post">
           <Button type="submit" variant="outline">
             Çıkış yap
           </Button>
