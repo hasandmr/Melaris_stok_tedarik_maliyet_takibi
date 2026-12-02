@@ -25,13 +25,12 @@ import type { Profile } from "@/types/database";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/cart";
 
-/** Kullanıcı görünümü: sipariş / özet / rapor */
+/** Kullanıcı görünümü: sipariş / özet / rapor (para / ödeme yok) */
 const userNav = [
   { href: "/dashboard", label: "Panel", icon: LayoutDashboard },
   { href: "/siparislerim", label: "Siparişlerim", icon: ShoppingBag },
   { href: "/satin-alma", label: "Satın Alma", icon: Truck },
   { href: "/hesap-ozeti", label: "Hesap Özeti", icon: Wallet },
-  { href: "/odemeler", label: "Ödemeler", icon: Banknote },
   { href: "/iade-takip", label: "İade Takip", icon: PackageMinus },
   { href: "/stok-takibi", label: "Stok Takibi", icon: Warehouse },
   {
@@ -43,8 +42,9 @@ const userNav = [
   { href: "/sifre", label: "Şifre Değiştir", icon: KeyRound },
 ];
 
-/** Yönetici: ekleme / silme / güncelleme / düzeltme */
+/** Yönetici: ekleme / silme / güncelleme / düzeltme / ödeme */
 const adminNav = [
+  { href: "/odemeler", label: "Ödemeler", icon: Banknote },
   { href: "/katalog", label: "Ürün Kataloğu", icon: Package },
   { href: "/toplu-siparis", label: "Toplu Sipariş Ekle", icon: PackagePlus },
   { href: "/siparislerim/duzenle", label: "Kayıt Düzelt", icon: ShoppingBag },

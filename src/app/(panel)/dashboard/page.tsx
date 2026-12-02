@@ -18,8 +18,10 @@ export default async function DashboardPage() {
   let stats = {
     openInCount: 0,
     monthPurchase: 0,
+    monthQty: 0,
     totalInCount: 0,
     totalPurchases: 0,
+    totalQty: 0,
     totalPaid: 0,
     totalRemaining: 0,
     paymentsTableMissing: false,
@@ -31,11 +33,12 @@ export default async function DashboardPage() {
       qty: number;
       supplier: string;
     }>,
-    trend: [] as Array<{ label: string; amount: number }>,
+    trend: [] as Array<{ label: string; amount: number; qty: number }>,
     bySupplierDebt: [] as Array<{
       supplierId: string;
       name: string;
       purchased: number;
+      purchasedQty: number;
       paid: number;
       total: number;
     }>,

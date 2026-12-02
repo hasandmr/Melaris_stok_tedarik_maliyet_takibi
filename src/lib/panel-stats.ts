@@ -9,8 +9,10 @@ function emptyStats() {
   return {
     openInCount: 0,
     monthPurchase: 0,
+    monthQty: 0,
     totalInCount: 0,
     totalPurchases: 0,
+    totalQty: 0,
     totalPaid: 0,
     totalRemaining: 0,
     paymentsTableMissing: false,
@@ -22,11 +24,12 @@ function emptyStats() {
       qty: number;
       supplier: string;
     }>,
-    trend: [] as Array<{ label: string; amount: number }>,
+    trend: [] as Array<{ label: string; amount: number; qty: number }>,
     bySupplierDebt: [] as Array<{
       supplierId: string;
       name: string;
       purchased: number;
+      purchasedQty: number;
       paid: number;
       /** Kalan borç = alış − ödeme (eksiye düşmez) */
       total: number;
@@ -93,17 +96,32 @@ export async function getPanelDashboardStats() {
     ).length;
 
     let monthPurchase = 0;
-    for (const m of monthIns) monthPurchase += Number(m.total_amount) || 0;
+    let monthQty = 0;
+    for (const m of monthIns) {
+      monthPurchase += Number(m.total_amount) || 0;
+      monthQty += Number(m.quantity) || 0;
+    }
 
-    const purchaseMap = new Map<string, { name: string; purchased: number }>();
+    const purchaseMap = new Map<
+      string,
+      { name: string; purchased: number; purchasedQty: number }
+    >();
     let totalPurchases = 0;
+    let totalQty = 0;
     for (const m of ins) {
       const sid = m.supplier_id;
       const name = supplierName(m.suppliers, "Tedarikçi");
-      const cur = purchaseMap.get(sid) ?? { name, purchased: 0 };
+      const cur = purchaseMap.get(sid) ?? {
+        name,
+        purchased: 0,
+        purchasedQty: 0,
+      };
       const amt = Number(m.total_amount) || 0;
+      const qty = Number(m.quantity) || 0;
       cur.purchased += amt;
+      cur.purchasedQty += qty;
       totalPurchases += amt;
+      totalQty += qty;
       purchaseMap.set(sid, cur);
     }
 
@@ -117,6 +135,8 @@ export async function getPanelDashboardStats() {
     const bySupplierDebt = [...supplierIds]
       .map((supplierId) => {
         const purchased = purchaseMap.get(supplierId)?.purchased ?? 0;
+        const purchasedQty =
+          purchaseMap.get(supplierId)?.purchasedQty ?? 0;
         const name =
           purchaseMap.get(supplierId)?.name ??
           "Tedarikçi";
@@ -126,6 +146,7 @@ export async function getPanelDashboardStats() {
           supplierId,
           name,
           purchased,
+          purchasedQty,
           paid,
           total: remaining,
         };
@@ -165,20 +186,19 @@ export async function getPanelDashboardStats() {
       supplier: supplierName(m.suppliers, "—"),
     }));
 
-    const trendMap = new Map<string, number>();
+    const trendMap = new Map<string, { amount: number; qty: number }>();
     for (let i = 5; i >= 0; i--) {
       const d = new Date();
       d.setMonth(d.getMonth() - i);
       const key = formatInTimeZone(d, TZ, "yyyy-MM");
-      trendMap.set(key, 0);
+      trendMap.set(key, { amount: 0, qty: 0 });
     }
     for (const m of ins) {
       const key = formatInTimeZone(new Date(m.moved_at), TZ, "yyyy-MM");
-      if (trendMap.has(key)) {
-        trendMap.set(
-          key,
-          (trendMap.get(key) ?? 0) + (Number(m.total_amount) || 0),
-        );
+      const cur = trendMap.get(key);
+      if (cur) {
+        cur.amount += Number(m.total_amount) || 0;
+        cur.qty += Number(m.quantity) || 0;
       }
     }
 
@@ -196,16 +216,19 @@ export async function getPanelDashboardStats() {
       "Kas",
       "Ara",
     ];
-    const trendTr = [...trendMap.entries()].map(([ym, amount]) => ({
+    const trendTr = [...trendMap.entries()].map(([ym, v]) => ({
       label: monthLabels[Number(ym.slice(5, 7)) - 1] ?? ym,
-      amount,
+      amount: v.amount,
+      qty: v.qty,
     }));
 
     return {
       openInCount,
       monthPurchase,
+      monthQty,
       totalInCount: ins.length,
       totalPurchases,
+      totalQty,
       totalPaid,
       totalRemaining,
       paymentsTableMissing: Boolean(paymentsSum.tableMissing),

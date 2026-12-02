@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { listAllSuppliers } from "@/lib/suppliers";
 import { listSupplierPayments } from "@/lib/payments";
@@ -7,8 +8,12 @@ import { SupplierPaymentsPanel } from "@/components/payments/supplier-payments-p
 import { LinkButton } from "@/components/ui/link-button";
 
 export default async function OdemelerPage() {
-  const [profile, suppliers, paymentsResult, stats] = await Promise.all([
-    getCurrentProfile(),
+  const profile = await getCurrentProfile();
+  if (!isAdmin(profile)) {
+    redirect("/hesap-ozeti");
+  }
+
+  const [suppliers, paymentsResult, stats] = await Promise.all([
     listAllSuppliers(),
     listSupplierPayments(300),
     getPanelDashboardStats(),
@@ -73,7 +78,7 @@ export default async function OdemelerPage() {
         suppliers={suppliers}
         payments={paymentsResult.rows}
         debtRows={stats.bySupplierDebt}
-        isAdminUser={isAdmin(profile)}
+        isAdminUser
         tableMissing={paymentsResult.tableMissing || stats.paymentsTableMissing}
       />
     </div>

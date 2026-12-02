@@ -2,7 +2,7 @@
 
 import { safeRevalidate } from "@/lib/safe-revalidate";
 import { z } from "zod";
-import { canAccessPanel, getCurrentProfile, isAdmin } from "@/lib/auth";
+import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { isSupabaseConfigured } from "@/lib/env";
 import { formatMoneyTRY, formatMoneyUSD } from "@/lib/format";
@@ -41,8 +41,8 @@ export async function createSupplierPaymentAction(
   formData: FormData,
 ): Promise<ActionState> {
   const profile = await getCurrentProfile();
-  if (!profile || !canAccessPanel(profile) || !isSupabaseConfigured()) {
-    return { error: "Bu işlem için yetkiniz yok." };
+  if (!profile || !isAdmin(profile) || !isSupabaseConfigured()) {
+    return { error: "Ödeme kaydı yalnızca yönetici tarafından yapılır." };
   }
 
   const parsed = createSchema.safeParse({
