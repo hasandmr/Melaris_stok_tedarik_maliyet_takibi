@@ -14,7 +14,6 @@ function clearCookies(request: Request, res: NextResponse) {
 }
 
 async function clearAndRedirect(request: Request) {
-  // Mümkünse Supabase oturumunu kapat; başarısız olsa da çerezleri sil
   if (isSupabaseConfigured()) {
     try {
       const { createClient } = await import("@/lib/supabase/server");
@@ -33,7 +32,7 @@ async function clearAndRedirect(request: Request) {
 
 function sameOrigin(request: Request) {
   const origin = request.headers.get("origin");
-  if (!origin) return true; // navigasyon (üst çubuk / yer imi)
+  if (!origin) return true;
   try {
     return new URL(origin).origin === new URL(request.url).origin;
   } catch {
@@ -41,7 +40,7 @@ function sameOrigin(request: Request) {
   }
 }
 
-/** Çıkış / oturum temizle — Route Handler (Server Action RSC / E80 yok). */
+/** Çıkış — yalnızca aynı kaynaktan POST (logout CSRF yok). */
 export async function POST(request: Request) {
   if (!sameOrigin(request)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -49,11 +48,10 @@ export async function POST(request: Request) {
   return clearAndRedirect(request);
 }
 
-/** Hata ekranı “Oturumu temizle” linki ve eski bağlantılar. */
+/**
+ * GET ile oturum kapatılmaz — üçüncü taraf linkle çıkış zorlamasını önler.
+ * Yalnızca giriş sayfasına yönlendirir.
+ */
 export async function GET(request: Request) {
-  const fetchSite = request.headers.get("sec-fetch-site");
-  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-  return clearAndRedirect(request);
+  return NextResponse.redirect(new URL("/giris", request.url), 303);
 }

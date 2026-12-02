@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
-import { listProfiles } from "@/lib/users";
+import { listPrimaryOwnerIds, listProfiles } from "@/lib/users";
 import { UsersManager } from "@/components/users/users-manager";
 
 export default async function KullanicilarPage() {
@@ -8,6 +8,7 @@ export default async function KullanicilarPage() {
   if (!isAdmin(profile)) redirect("/dashboard");
 
   const users = await listProfiles();
+  const primaryOwnerIds = await listPrimaryOwnerIds(users);
 
   return (
     <div className="space-y-6">
@@ -18,7 +19,11 @@ export default async function KullanicilarPage() {
           silme.
         </p>
       </div>
-      <UsersManager users={users} currentUserId={profile!.id} />
+      <UsersManager
+        users={users}
+        currentUserId={profile!.id}
+        primaryOwnerIds={primaryOwnerIds}
+      />
     </div>
   );
 }

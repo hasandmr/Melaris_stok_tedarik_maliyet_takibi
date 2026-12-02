@@ -50,13 +50,19 @@ export async function getPanelDashboardStats() {
 
   try {
     const { createClient } = await import("@/lib/supabase/server");
+    const { isAdmin, getCurrentProfile } = await import("@/lib/auth");
     const supabase = await createClient();
+    const profile = await getCurrentProfile();
+    const admin = isAdmin(profile);
 
     const today = istanbulTodayIsoDate();
     const monthStart = `${today.slice(0, 7)}-01`;
     const { startIso: monthStartIso } = istanbulDayBounds(monthStart);
 
-    const paymentsSum = await sumPaymentsBySupplier();
+    // Ödeme satırları RLS ile yalnızca admin; kullanıcıya boş özet
+    const paymentsSum = admin
+      ? await sumPaymentsBySupplier()
+      : { bySupplier: new Map<string, number>(), total: 0, tableMissing: false };
 
     // Tüm alış (in) hareketlerini sayfalı çek — borç hesabı için
     type InRow = {

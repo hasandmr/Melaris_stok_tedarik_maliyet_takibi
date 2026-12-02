@@ -4,7 +4,6 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import type { Profile } from "@/types/database";
 import { runMutation } from "@/lib/client-mutation";
-import { isPrimaryOwner } from "@/lib/primary-owner";
 import { formatDateTimeTR } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,10 +32,14 @@ async function runMut(name: string, args: unknown) {
 export function UsersManager({
   users,
   currentUserId,
+  primaryOwnerIds,
 }: {
   users: Profile[];
   currentUserId: string;
+  /** Sunucuda hesaplanan birincil sahip id’leri (e-posta istemciye gömülmez). */
+  primaryOwnerIds: string[];
 }) {
+  const ownerIds = new Set(primaryOwnerIds);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -154,7 +157,7 @@ export function UsersManager({
           </TableHeader>
           <TableBody>
             {users.map((u) => {
-              const owner = isPrimaryOwner(u.email);
+              const owner = ownerIds.has(u.id);
               const self = u.id === currentUserId;
               return (
                 <TableRow key={u.id}>

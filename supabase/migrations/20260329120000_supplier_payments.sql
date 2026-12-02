@@ -1,4 +1,5 @@
 -- Tedarikçiye yapılan ödemeler (borç = alış − ödeme)
+-- Tüm okuma/yazma yalnızca yönetici (is_admin)
 
 create table if not exists public.supplier_payments (
   id uuid primary key default gen_random_uuid(),
@@ -25,9 +26,10 @@ create trigger supplier_payments_updated_at
 alter table public.supplier_payments enable row level security;
 
 drop policy if exists "supplier_payments_select_approved" on public.supplier_payments;
-create policy "supplier_payments_select_approved"
+drop policy if exists "supplier_payments_select_admin" on public.supplier_payments;
+create policy "supplier_payments_select_admin"
   on public.supplier_payments for select
-  using (public.is_approved_user());
+  using (public.is_admin());
 
 drop policy if exists "supplier_payments_insert_approved" on public.supplier_payments;
 drop policy if exists "supplier_payments_insert_admin" on public.supplier_payments;

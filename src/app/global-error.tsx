@@ -63,19 +63,21 @@ export default function GlobalError({
           >
             Yeniden dene
           </button>
-          <a
-            href="/api/clear-session"
-            style={{
-              padding: "8px 16px",
-              borderRadius: 8,
-              border: "1px solid #ccc",
-              background: "#fff",
-              color: "#333",
-              textDecoration: "none",
-            }}
-          >
-            Oturumu temizle
-          </a>
+          <form action="/api/clear-session" method="post" style={{ margin: 0 }}>
+            <button
+              type="submit"
+              style={{
+                padding: "8px 16px",
+                borderRadius: 8,
+                border: "1px solid #ccc",
+                background: "#fff",
+                color: "#333",
+                cursor: "pointer",
+              }}
+            >
+              Oturumu temizle
+            </button>
+          </form>
           <a
             href="/giris"
             style={{

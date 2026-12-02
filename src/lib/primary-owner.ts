@@ -1,6 +1,15 @@
-/** İlk kurulum sahibi — kendi kendini düşüremez / silemez. */
-export const PRIMARY_OWNER_EMAIL = "mcdnms27@gmail.com";
+/**
+ * Birincil sahip e-postası — yalnızca sunucu tarafında.
+ * İstemciye sabit e-posta gömülmez; karşılaştırma sunucuda veya id ile yapılır.
+ */
+function primaryOwnerEmail(): string {
+  return (process.env.PRIMARY_OWNER_EMAIL ?? "mcdnms27@gmail.com")
+    .trim()
+    .toLowerCase();
+}
 
 export function isPrimaryOwner(email: string | null | undefined): boolean {
-  return (email ?? "").trim().toLowerCase() === PRIMARY_OWNER_EMAIL;
+  const owner = primaryOwnerEmail();
+  if (!owner) return false;
+  return (email ?? "").trim().toLowerCase() === owner;
 }
