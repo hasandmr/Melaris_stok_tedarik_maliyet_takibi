@@ -162,18 +162,8 @@ export function CustomSizeStockView({
   }
 
   return (
-    <div className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-sm">
-      <div>
-        <h2 className="text-lg font-semibold tracking-tight">
-          Özel ebat stok takibi
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Katalog dışı özel ölçüler · önce tedarikçi seçin · ürün adı, ebat, adet,
-          açıklama
-        </p>
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-[12rem_1fr_8rem_6rem_1fr_auto]">
+    <div className="space-y-4">
+      <div className="grid gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm md:grid-cols-[12rem_1fr_8rem_6rem_1fr_auto]">
         <div className="space-y-1.5">
           <Label htmlFor="ozel-supplier">Tedarikçi</Label>
           <select

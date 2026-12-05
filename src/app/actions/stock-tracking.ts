@@ -19,6 +19,7 @@ const upsertSchema = z.object({
 
 function revalidate() {
   safeRevalidate("/stok-takibi");
+  safeRevalidate("/ozel-ebat-stok-takibi");
 }
 
 function emptyToNull(value: string | null | undefined) {

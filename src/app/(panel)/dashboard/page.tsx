@@ -4,6 +4,7 @@ import {
   BarChart3,
   Package,
   PackageMinus,
+  Ruler,
   ShoppingBag,
   ShoppingCart,
   TrendingUp,
@@ -89,6 +90,11 @@ function UserDashboard({ stats }: { stats: Stats }) {
     { href: "/hesap-ozeti", label: "Hesap Özeti", icon: Wallet },
     { href: "/iade-takip", label: "İade Takip", icon: PackageMinus },
     { href: "/stok-takibi", label: "Stok Takibi", icon: Warehouse },
+    {
+      href: "/ozel-ebat-stok-takibi",
+      label: "Özel ebat",
+      icon: Ruler,
+    },
     {
       href: "/hatali-urun-takip",
       label: "Hatalı Ürün",

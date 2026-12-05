@@ -12,6 +12,7 @@ import {
   Package,
   PackagePlus,
   PackageMinus,
+  Ruler,
   ScrollText,
   ShoppingBag,
   ShoppingCart,
@@ -33,6 +34,11 @@ const userNav = [
   { href: "/hesap-ozeti", label: "Hesap Özeti", icon: Wallet },
   { href: "/iade-takip", label: "İade Takip", icon: PackageMinus },
   { href: "/stok-takibi", label: "Stok Takibi", icon: Warehouse },
+  {
+    href: "/ozel-ebat-stok-takibi",
+    label: "Özel ebat stok takibi",
+    icon: Ruler,
+  },
   {
     href: "/hatali-urun-takip",
     label: "Hatalı Ürün Takip",
