@@ -24,6 +24,7 @@ export type ImportCommitState = {
   skippedExisting?: number;
 };
 
+/** @deprecated RSC E80 riski — istemci parse + previewProductImportMetaAction. */
 export async function previewProductImportAction(
   formData: FormData,
 ): Promise<ImportPreviewState> {
@@ -42,8 +43,58 @@ export async function previewProductImportAction(
   }
 
   const buffer = await file.arrayBuffer();
-  let preview = parseProductWorkbook(buffer);
+  const preview = parseProductWorkbook(buffer);
+  return enrichImportPreview(preview);
+}
 
+/** İstemcide parse edilmiş satırlar — Route Handler üzerinden çağrılır. */
+export async function previewProductImportMetaAction(
+  rowsJson: string,
+): Promise<ImportPreviewState> {
+  const profile = await getCurrentProfile();
+  if (!isAdmin(profile) || !isSupabaseConfigured()) {
+    return { error: "Bu işlem için yetkiniz yok." };
+  }
+
+  let rows: ExcelProductRow[];
+  try {
+    rows = JSON.parse(rowsJson) as ExcelProductRow[];
+  } catch {
+    return { error: "Önizleme verisi okunamadı." };
+  }
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return { error: "Geçerli satır yok." };
+  }
+  if (rows.length > 5000) {
+    return { error: "En fazla 5000 satır önizlenebilir." };
+  }
+
+  const supplierCounts: Record<string, number> = {};
+  for (const r of rows) {
+    supplierCounts[r.supplierName] = (supplierCounts[r.supplierName] ?? 0) + 1;
+  }
+  const nameCounts = new Map<string, number>();
+  for (const r of rows) {
+    nameCounts.set(r.name, (nameCounts.get(r.name) ?? 0) + 1);
+  }
+  const preview: ImportPreview = {
+    sheetName: "Ürünler",
+    totalRows: rows.length,
+    validRows: rows,
+    duplicateNamesInFile: [...nameCounts.entries()]
+      .filter(([, c]) => c > 1)
+      .map(([n]) => n),
+    missingFields: [],
+    unknownSuppliers: [],
+    supplierCounts,
+    sample: rows.slice(0, 8),
+  };
+  return enrichImportPreview(preview);
+}
+
+async function enrichImportPreview(
+  preview: ImportPreview,
+): Promise<ImportPreviewState> {
   const { createClient } = await import("@/lib/supabase/server");
   const supabase = await createClient();
   const { data: suppliers } = await supabase.from("suppliers").select("id, name");
@@ -53,7 +104,6 @@ export async function previewProductImportAction(
   const names = preview.validRows.map((r) => r.name);
   let existingNames = 0;
   if (names.length) {
-    // chunk to avoid URL limits
     const chunkSize = 200;
     const existing = new Set<string>();
     for (let i = 0; i < names.length; i += chunkSize) {
@@ -81,7 +131,7 @@ export async function commitProductImportAction(
 
   if (confirmation.trim().toLocaleUpperCase("tr-TR") !== "AKTAR") {
     return {
-      error: 'Onay için kutuya AKTAR yazın. Onaysız aktarım yapılmaz.',
+      error: "Onay için kutuya AKTAR yazın. Onaysız aktarım yapılmaz.",
     };
   }
 

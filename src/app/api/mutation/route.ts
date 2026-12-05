@@ -49,9 +49,18 @@ import {
   createSupplierPaymentAction,
   deleteSupplierPaymentAction,
 } from "@/app/actions/payments";
-import { commitProductImportAction } from "@/app/actions/import-products";
+import {
+  commitProductImportAction,
+  previewProductImportMetaAction,
+} from "@/app/actions/import-products";
 
-type Result = { error?: string; success?: string };
+type Result = {
+  error?: string;
+  success?: string;
+  inserted?: number;
+  skippedExisting?: number;
+  preview?: unknown;
+};
 type Handler = (args: unknown) => Promise<Result>;
 
 function obj(args: unknown): Record<string, unknown> {
@@ -140,6 +149,8 @@ const handlers: Record<string, Handler> = {
     return setUserActiveAction(String(a.id ?? ""), Boolean(a.active));
   },
   deleteUser: (args) => deleteUserAction(String(obj(args).id ?? "")),
+  previewImport: (args) =>
+    previewProductImportMetaAction(String(obj(args).rowsJson ?? "[]")),
   commitImport: (args) => {
     const a = obj(args);
     return commitProductImportAction(

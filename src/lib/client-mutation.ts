@@ -1,6 +1,13 @@
 /** İstemci → Route Handler; Server Action RSC yenilemesi / E80 yok. */
 
-export type MutationResult = { error?: string; success?: string };
+export type MutationResult = {
+  error?: string;
+  success?: string;
+  inserted?: number;
+  skippedExisting?: number;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  preview?: any;
+};
 
 export async function runMutation(
   name: string,

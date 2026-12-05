@@ -1,10 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import {
-  previewProductImportAction,
-  type ImportPreviewState,
-} from "@/app/actions/import-products";
+import type { ImportPreviewState } from "@/app/actions/import-products";
+import { parseProductWorkbook } from "@/lib/excel-import";
 import { runMutation } from "@/lib/client-mutation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,21 +34,57 @@ export function ProductImportPanel() {
       <div className="rounded-xl border border-border bg-card p-4">
         <h2 className="mb-1 text-sm font-medium">1. Excel önizleme</h2>
         <p className="mb-3 text-sm text-muted-foreground">
-          Dosya önce analiz edilir. Toplu aktarım yalnızca onaydan sonra
-          yapılır.
+          Dosya önce tarayıcıda analiz edilir. Toplu aktarım yalnızca onaydan
+          sonra yapılır.
         </p>
         <form
           className="flex flex-col gap-3 sm:flex-row sm:items-end"
           onSubmit={(e) => {
             e.preventDefault();
             const fd = new FormData(e.currentTarget);
+            const file = fd.get("file");
             setResult(null);
             setError(null);
             setConfirmation("");
+            if (!(file instanceof File) || file.size === 0) {
+              setError("Excel dosyası seçin.");
+              return;
+            }
+            if (file.size > 5 * 1024 * 1024) {
+              setError("Dosya en fazla 5 MB olabilir.");
+              return;
+            }
             startTransition(async () => {
-              const res = await previewProductImportAction(fd);
-              setPreviewState(res);
-              if (res.error) setError(res.error);
+              try {
+                const buffer = await file.arrayBuffer();
+                const local = parseProductWorkbook(buffer);
+                if (local.validRows.length === 0) {
+                  setPreviewState({
+                    error: "Geçerli satır yok. Kolon başlıklarını kontrol edin.",
+                  });
+                  setError("Geçerli satır yok. Kolon başlıklarını kontrol edin.");
+                  return;
+                }
+                const meta = await runMutation("previewImport", {
+                  rowsJson: JSON.stringify(local.validRows),
+                });
+                if (meta.error) {
+                  setPreviewState({ error: meta.error });
+                  setError(meta.error);
+                  return;
+                }
+                if (meta.preview) {
+                  setPreviewState({
+                    preview: meta.preview as NonNullable<
+                      ImportPreviewState["preview"]
+                    >,
+                  });
+                } else {
+                  setError("Önizleme yanıtı okunamadı.");
+                }
+              } catch {
+                setError("Dosya okunamadı. Excel (.xlsx) seçtiğinizden emin olun.");
+              }
             });
           }}
         >
@@ -186,7 +220,17 @@ export function ProductImportPanel() {
                     });
                     if (res.error) setError(res.error);
                     else {
-                      setResult(res.success ?? "Aktarım tamamlandı.");
+                      setResult(
+                        [
+                          res.success ?? "Aktarım tamamlandı.",
+                          res.inserted != null ? `${res.inserted} eklendi` : null,
+                          res.skippedExisting != null
+                            ? `${res.skippedExisting} zaten vardı`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · "),
+                      );
                       setPreviewState(null);
                       setConfirmation("");
                     }
