@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
 import { tr } from "date-fns/locale";
 import {
+  ArrowDownAZ,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -137,6 +138,8 @@ export function ReturnTrackingView({
       : `${monthKey}-01`,
   }));
   const [filter, setFilter] = useState("");
+  /** true: her günün satırlarını Kimden (customer_name) A→Z sırala */
+  const [sortByKimden, setSortByKimden] = useState(false);
 
   useEffect(() => {
     setRows(serverRows);
@@ -178,7 +181,14 @@ export function ReturnTrackingView({
     return [...map.keys()]
       .sort((a, b) => b.localeCompare(a))
       .map((dayKey) => {
-        const dayRows = map.get(dayKey)!;
+        let dayRows = map.get(dayKey)!;
+        if (sortByKimden) {
+          dayRows = [...dayRows].sort((a, b) =>
+            a.customer_name.localeCompare(b.customer_name, "tr", {
+              sensitivity: "base",
+            }),
+          );
+        }
         const totalQty = dayRows.reduce(
           (s, r) => s + (Number(r.quantity) || 0),
           0,
@@ -199,7 +209,7 @@ export function ReturnTrackingView({
           done,
         };
       });
-  }, [filtered]);
+  }, [filtered, sortByKimden]);
 
   const monthStats = useMemo(() => {
     return {
@@ -516,12 +526,26 @@ export function ReturnTrackingView({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Input
-          className="max-w-sm"
-          placeholder="Bu ayda müşteri, ürün, not ara…"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            className="max-w-sm"
+            placeholder="Bu ayda müşteri, ürün, not ara…"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant={sortByKimden ? "default" : "outline"}
+            onClick={() => setSortByKimden((v) => !v)}
+            title="Her günün iadelerini Kimden alanına göre A→Z sırala"
+          >
+            <ArrowDownAZ className="size-4" />
+            {sortByKimden
+              ? "Kimden A→Z (açık)"
+              : "Kimden’e göre alfabetik sırala"}
+          </Button>
+        </div>
         <p className="text-xs text-muted-foreground">
           Sarı = iade onay · Yeşil = tamamlandı
         </p>
