@@ -27,7 +27,17 @@ export type ReportRow = {
   userName: string;
   note: string | null;
   customerName: string;
+  createdBy: string | null;
 };
+
+/** İstanbul takvim gününü değiştirir; saat/dakika/saniye korunur. */
+export function remapMovedAtToIstanbulDay(
+  iso: string,
+  newDayKey: string,
+): string {
+  const timePart = formatInTimeZone(new Date(iso), TZ, "HH:mm:ss");
+  return new Date(`${newDayKey}T${timePart}+03:00`).toISOString();
+}
 
 export type DayGroup = {
   dayKey: string;
@@ -135,6 +145,7 @@ export function toReportRows(movements: StockMovementRow[]): ReportRow[] {
       userName: m.profiles?.full_name ?? "—",
       note: m.note,
       customerName: resolveCustomerName(m),
+      createdBy: m.created_by ?? null,
     };
   });
 }

@@ -8,6 +8,7 @@ export default async function SiparislerimPage() {
     getCurrentProfile(),
     listActivePurchaseMovements(200),
   ]);
+  const admin = isAdmin(profile);
 
   return (
     <div className="space-y-6">
@@ -15,15 +16,20 @@ export default async function SiparislerimPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Siparişlerim</h1>
           <p className="text-sm text-muted-foreground">
-            Günlük depo girişleri · ad soyad (kim adına) · güne tıklayınca detay
+            Günlük depo girişleri · ad soyad · güne tıklayınca detay · gün veya
+            seçili kalemlerin sipariş tarihini taşıyın
           </p>
         </div>
-        {isAdmin(profile) && (
+        {admin && (
           <LinkButton href="/siparislerim/duzenle">Kayıt Düzelt</LinkButton>
         )}
       </div>
 
-      <OrdersByDay movements={movements} />
+      <OrdersByDay
+        movements={movements}
+        currentUserId={profile?.id ?? null}
+        isAdminUser={admin}
+      />
     </div>
   );
 }

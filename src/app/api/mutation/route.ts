@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   placeOrderAction,
   saveOrderCorrectionsAction,
+  updateOrderMovedAtAction,
 } from "@/app/actions/orders";
 import {
   deleteStockTrackingAction,
@@ -72,6 +73,8 @@ const handlers: Record<string, Handler> = {
   placeOrder: (args) => placeOrderAction(obj(args) as never),
   saveOrderCorrections: (args) =>
     saveOrderCorrectionsAction(obj(args) as never),
+  updateOrderMovedAt: (args) =>
+    updateOrderMovedAtAction(obj(args) as never),
   setStockQty: (args) => {
     const a = obj(args);
     return setStockTrackingQtyAction({

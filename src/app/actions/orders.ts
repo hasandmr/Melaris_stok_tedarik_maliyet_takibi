@@ -537,3 +537,126 @@ export async function saveOrderCorrectionsAction(input: {
   }
   return { success: `${changed} değişiklik kaydedildi.` };
 }
+
+const updateDatesSchema = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(500),
+  targetDay: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Geçerli bir gün seçin (YYYY-MM-DD)"),
+});
+
+/**
+ * Seçili alış kalemlerinin sipariş gününü toplu taşır.
+ * Saat korunur; stok miktarı değişmez.
+ * Admin: tüm kalemler · kullanıcı: yalnızca kendi oluşturduğu kayıtlar.
+ */
+export async function updateOrderMovedAtAction(input: {
+  ids: string[];
+  targetDay: string;
+}): Promise<OrderActionState> {
+  const profile = await getCurrentProfile();
+  if (!canAccessPanel(profile) || !profile || !isSupabaseConfigured()) {
+    return { error: "Yetkisiz işlem." };
+  }
+
+  const parsed = updateDatesSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Geçersiz istek" };
+  }
+
+  const { ids, targetDay } = parsed.data;
+  const { createAdminClientSafe } = await import("@/lib/supabase/admin");
+  const admin = createAdminClientSafe();
+  if (!admin) {
+    return { error: "Sunucu yapılandırması eksik (service role)." };
+  }
+
+  const adminUser = isAdmin(profile);
+  const { formatInTimeZone } = await import("date-fns-tz");
+  const TZ = "Europe/Istanbul";
+
+  const uniqueIds = [...new Set(ids)];
+  const { data: movements, error: listErr } = await admin
+    .from("stock_movements")
+    .select("id, moved_at, created_by, product_name_snapshot, movement_type")
+    .in("id", uniqueIds)
+    .eq("movement_type", "in");
+
+  if (listErr) {
+    return { error: listErr.message };
+  }
+
+  const found = new Map(
+    (movements ?? []).map((m) => [m.id as string, m] as const),
+  );
+
+  const { data: reversals } = await admin
+    .from("stock_movements")
+    .select("reverses_movement_id")
+    .eq("movement_type", "reversal")
+    .in("reverses_movement_id", uniqueIds);
+  const reversed = new Set(
+    (reversals ?? [])
+      .map((r) => r.reverses_movement_id as string | null)
+      .filter(Boolean),
+  );
+
+  const errors: string[] = [];
+  let changed = 0;
+
+  for (const id of uniqueIds) {
+    const mov = found.get(id);
+    if (!mov) {
+      errors.push("Kayıt bulunamadı");
+      continue;
+    }
+    if (reversed.has(id)) {
+      errors.push(`${mov.product_name_snapshot}: iptal edilmiş`);
+      continue;
+    }
+    if (!adminUser && mov.created_by !== profile.id) {
+      errors.push(
+        `${mov.product_name_snapshot}: yalnızca kendi siparişinizin tarihini değiştirebilirsiniz`,
+      );
+      continue;
+    }
+
+    const timePart = formatInTimeZone(
+      new Date(mov.moved_at as string),
+      TZ,
+      "HH:mm:ss",
+    );
+    const movedAt = new Date(`${targetDay}T${timePart}+03:00`).toISOString();
+    if (Number.isNaN(new Date(movedAt).getTime())) {
+      errors.push(`${mov.product_name_snapshot}: geçersiz tarih`);
+      continue;
+    }
+
+    const { error: uErr } = await admin
+      .from("stock_movements")
+      .update({ moved_at: movedAt })
+      .eq("id", id)
+      .eq("movement_type", "in");
+    if (uErr) {
+      errors.push(`${mov.product_name_snapshot}: ${uErr.message}`);
+      continue;
+    }
+    changed += 1;
+  }
+
+  if (changed > 0) {
+    revalidateOrderPaths();
+  }
+
+  if (changed === 0) {
+    return { error: errors[0] ?? "Hiçbir tarih güncellenemedi." };
+  }
+  if (errors.length) {
+    return {
+      success: `${changed} kalemin tarihi taşındı; ${errors.length} hata: ${errors[0]}`,
+    };
+  }
+  return {
+    success: `${changed} kalemin sipariş tarihi ${targetDay} gününe taşındı.`,
+  };
+}

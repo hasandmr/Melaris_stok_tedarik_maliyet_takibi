@@ -4,12 +4,13 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
 import { tr } from "date-fns/locale";
-import { ChevronDown, Plus, Trash2 } from "lucide-react";
+import { CalendarClock, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { StockMovementRow } from "@/lib/stock-queries";
 import type { ProductWithSupplier } from "@/lib/products";
 import { resolveCustomerName } from "@/lib/customer-name";
 import { matchesFlexibleSearch } from "@/lib/search";
+import { remapMovedAtToIstanbulDay } from "@/lib/reports";
 import { runMutation } from "@/lib/client-mutation";
 import {
   formatDateTimeTR,
@@ -87,6 +88,10 @@ export function OrdersEditView({ movements, products }: Props) {
   const [lines, setLines] = useState<EditLine[]>(() =>
     movements.map(movementToLine),
   );
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [dayTargets, setDayTargets] = useState<Record<string, string>>({});
   const [productQuery, setProductQuery] = useState("");
   const [addProductId, setAddProductId] = useState("");
   const [addQty, setAddQty] = useState("1");
@@ -144,6 +149,54 @@ export function OrdersEditView({ movements, products }: Props) {
         if (!l.id) return { ...l, deleted: true };
         return { ...l, deleted: true };
       }),
+    );
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+  }
+
+  function toggleLineSelected(key: string, checked: boolean) {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }
+
+  function toggleDaySelected(dayLines: EditLine[], checked: boolean) {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      for (const line of dayLines) {
+        if (checked) next.add(line.key);
+        else next.delete(line.key);
+      }
+      return next;
+    });
+  }
+
+  function applyDayDate(dayKey: string, keys: string[], targetDay: string) {
+    if (!targetDay) {
+      toast.error("Hedef gün seçin");
+      return;
+    }
+    if (keys.length === 0) {
+      toast.error("Güncellenecek kalem seçin");
+      return;
+    }
+    setLines((prev) =>
+      prev.map((l) => {
+        if (!keys.includes(l.key) || l.deleted) return l;
+        return {
+          ...l,
+          movedAt: remapMovedAtToIstanbulDay(l.movedAt, targetDay),
+        };
+      }),
+    );
+    toast.success(
+      `${keys.length} kalem ${dayHeading(dayKey)} → ${dayHeading(targetDay)} (kaydetmeyi unutmayın)`,
     );
   }
 
@@ -380,10 +433,79 @@ export function OrdersEditView({ movements, products }: Props) {
               </summary>
 
               <div className="border-t border-border">
+                {(() => {
+                  const dayKeys = g.lines.map((l) => l.key);
+                  const selectedInDay = dayKeys.filter((k) =>
+                    selectedKeys.has(k),
+                  );
+                  const allSelected =
+                    dayKeys.length > 0 &&
+                    selectedInDay.length === dayKeys.length;
+                  const targetDay = dayTargets[g.dayKey] ?? g.dayKey;
+                  return (
+                    <div className="flex flex-wrap items-end gap-3 border-b border-border bg-muted/30 px-4 py-3">
+                      <div className="space-y-1">
+                        <Label
+                          htmlFor={`edit-day-target-${g.dayKey}`}
+                          className="text-xs"
+                        >
+                          Yeni sipariş günü
+                        </Label>
+                        <Input
+                          id={`edit-day-target-${g.dayKey}`}
+                          type="date"
+                          className="h-8 w-[11rem]"
+                          value={targetDay}
+                          onChange={(e) =>
+                            setDayTargets((prev) => ({
+                              ...prev,
+                              [g.dayKey]: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() =>
+                          applyDayDate(g.dayKey, dayKeys, targetDay)
+                        }
+                      >
+                        <CalendarClock className="size-3.5" />
+                        Günün tümünü taşı
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={selectedInDay.length === 0}
+                        onClick={() =>
+                          applyDayDate(g.dayKey, selectedInDay, targetDay)
+                        }
+                      >
+                        Seçilenleri taşı ({selectedInDay.length})
+                      </Button>
+                      <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          className="size-3.5 rounded border-input"
+                          checked={allSelected}
+                          onChange={(e) =>
+                            toggleDaySelected(g.lines, e.target.checked)
+                          }
+                        />
+                        Günün hepsini seç
+                      </label>
+                    </div>
+                  );
+                })()}
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b text-left text-muted-foreground">
+                        <th className="w-10 p-3 font-medium">
+                          <span className="sr-only">Seç</span>
+                        </th>
                         <th className="p-3 font-medium">Tarih</th>
                         <th className="p-3 font-medium">Ad soyad</th>
                         <th className="p-3 font-medium">Ürün</th>
@@ -398,6 +520,17 @@ export function OrdersEditView({ movements, products }: Props) {
                     <tbody>
                       {g.lines.map((line) => (
                         <tr key={line.key} className="border-b last:border-0">
+                          <td className="p-3 align-top">
+                            <input
+                              type="checkbox"
+                              className="size-3.5 rounded border-input"
+                              checked={selectedKeys.has(line.key)}
+                              onChange={(e) =>
+                                toggleLineSelected(line.key, e.target.checked)
+                              }
+                              aria-label={`${line.productName} seç`}
+                            />
+                          </td>
                           <td className="p-2 align-top">
                             <Input
                               type="datetime-local"
