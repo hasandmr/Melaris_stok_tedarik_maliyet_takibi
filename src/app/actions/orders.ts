@@ -548,7 +548,7 @@ const updateDatesSchema = z.object({
 /**
  * Seçili alış kalemlerinin sipariş gününü toplu taşır.
  * Saat korunur; stok miktarı değişmez.
- * Admin: tüm kalemler · kullanıcı: yalnızca kendi oluşturduğu kayıtlar.
+ * Onaylı kullanıcı ve yönetici: görünen alış kalemlerinin tarihini taşıyabilir.
  */
 export async function updateOrderMovedAtAction(input: {
   ids: string[];
@@ -567,16 +567,17 @@ export async function updateOrderMovedAtAction(input: {
   const { ids, targetDay } = parsed.data;
   const { createAdminClientSafe } = await import("@/lib/supabase/admin");
   const admin = createAdminClientSafe();
-  if (!admin) {
-    return { error: "Sunucu yapılandırması eksik (service role)." };
+  const { createClient } = await import("@/lib/supabase/server");
+  const db = admin ?? (await createClient());
+  if (!db) {
+    return { error: "Sunucu yapılandırması eksik." };
   }
 
-  const adminUser = isAdmin(profile);
   const { formatInTimeZone } = await import("date-fns-tz");
   const TZ = "Europe/Istanbul";
 
   const uniqueIds = [...new Set(ids)];
-  const { data: movements, error: listErr } = await admin
+  const { data: movements, error: listErr } = await db
     .from("stock_movements")
     .select("id, moved_at, created_by, product_name_snapshot, movement_type")
     .in("id", uniqueIds)
@@ -590,7 +591,7 @@ export async function updateOrderMovedAtAction(input: {
     (movements ?? []).map((m) => [m.id as string, m] as const),
   );
 
-  const { data: reversals } = await admin
+  const { data: reversals } = await db
     .from("stock_movements")
     .select("reverses_movement_id")
     .eq("movement_type", "reversal")
@@ -614,12 +615,6 @@ export async function updateOrderMovedAtAction(input: {
       errors.push(`${mov.product_name_snapshot}: iptal edilmiş`);
       continue;
     }
-    if (!adminUser && mov.created_by !== profile.id) {
-      errors.push(
-        `${mov.product_name_snapshot}: yalnızca kendi siparişinizin tarihini değiştirebilirsiniz`,
-      );
-      continue;
-    }
 
     const timePart = formatInTimeZone(
       new Date(mov.moved_at as string),
@@ -632,7 +627,7 @@ export async function updateOrderMovedAtAction(input: {
       continue;
     }
 
-    const { error: uErr } = await admin
+    const { error: uErr } = await db
       .from("stock_movements")
       .update({ moved_at: movedAt })
       .eq("id", id)

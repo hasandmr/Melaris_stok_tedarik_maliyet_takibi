@@ -4,8 +4,10 @@ import {
   listStockTracking,
   zeroAllStockTrackingQuantitiesOnce,
 } from "@/lib/stock-tracking";
+import { isCustomSizeRow } from "@/lib/custom-size-stock";
 import { listSuppliers } from "@/lib/suppliers";
 import { StockTrackingView } from "@/components/stock-tracking/stock-tracking-view";
+import { CustomSizeStockView } from "@/components/stock-tracking/custom-size-stock-view";
 
 export default async function StokTakibiPage() {
   const profile = await getCurrentProfile();
@@ -34,8 +36,12 @@ export default async function StokTakibiPage() {
     listSuppliers({ includeInactive: false }),
   ]);
 
+  const catalogRows = stock.rows.filter((r) => !isCustomSizeRow(r));
+  const customRows = stock.rows.filter((r) => isCustomSizeRow(r));
+  const supplierNames = suppliers.map((s) => s.name);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Stok Takibi</h1>
         <p className="text-sm text-muted-foreground">
@@ -44,12 +50,16 @@ export default async function StokTakibiPage() {
         </p>
       </div>
       <StockTrackingView
-        rows={stock.rows}
-        suppliers={suppliers.map((s) => s.name)}
+        rows={catalogRows}
+        suppliers={supplierNames}
         isAdminUser={isAdmin(profile)}
         tableMissing={stock.tableMissing || ensure.tableMissing}
         loadError={stock.error ?? ensure.error}
       />
+
+      {!stock.tableMissing && !ensure.tableMissing && !stock.error && (
+        <CustomSizeStockView rows={customRows} suppliers={supplierNames} />
+      )}
     </div>
   );
 }
