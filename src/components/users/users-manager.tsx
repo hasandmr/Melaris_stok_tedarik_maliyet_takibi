@@ -33,11 +33,15 @@ export function UsersManager({
   users,
   currentUserId,
   primaryOwnerIds,
+  inviteOnlyActive = true,
+  inviteOnlySql = "",
 }: {
   users: Profile[];
   currentUserId: string;
   /** Sunucuda hesaplanan birincil sahip id’leri (e-posta istemciye gömülmez). */
   primaryOwnerIds: string[];
+  inviteOnlyActive?: boolean;
+  inviteOnlySql?: string;
 }) {
   const ownerIds = new Set(primaryOwnerIds);
   const [inviteError, setInviteError] = useState<string | null>(null);
@@ -50,6 +54,31 @@ export function UsersManager({
 
   return (
     <div className="space-y-6">
+      {!inviteOnlyActive && inviteOnlySql ? (
+        <Alert variant="destructive">
+          <AlertDescription className="space-y-2">
+            <p>
+              Supabase’te davetsiz kayıt henüz veritabanında kilitli değil.
+              Supabase SQL Editor’de şu betiği bir kez çalıştırın (site çalışmaya
+              devam eder):
+            </p>
+            <pre className="max-h-40 overflow-auto rounded-md bg-muted/60 p-2 text-[11px] whitespace-pre-wrap">
+              {inviteOnlySql}
+            </pre>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                void navigator.clipboard.writeText(inviteOnlySql);
+                toast.success("SQL panoya kopyalandı");
+              }}
+            >
+              SQL’i kopyala
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <div className="rounded-xl border border-border bg-card p-4">
         <h2 className="mb-1 text-sm font-medium">Kullanıcı / yönetici oluştur</h2>
         <p className="mb-3 text-sm text-muted-foreground">

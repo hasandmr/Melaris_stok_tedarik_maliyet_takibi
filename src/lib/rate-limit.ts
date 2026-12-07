@@ -1,7 +1,8 @@
 /**
- * İstek sınırı — mümkünse paylaşımlı Upstash Redis; yoksa süreç içi Map.
- * Çoklu örnek / serverless’ta Redis env’leri bağlanmalıdır; aksi halde
- * limit örnek başına geçerlidir (yine de soğuk başlangıçta sıfırlanır).
+ * İstek sınırı (paylaşımlı önce):
+ * 1) Upstash Redis (opsiyonel)
+ * 2) Supabase app_settings (service role — tüm örnekler ortak)
+ * 3) Süreç içi Map (son çare)
  */
 type Bucket = { count: number; resetAt: number };
 
@@ -46,12 +47,68 @@ async function allowViaUpstash(
     const count = Number(body.result ?? 0);
     if (count === 1) {
       const sec = Math.max(1, Math.ceil(windowMs / 1000));
-      await fetch(
-        `${url}/expire/${encodeURIComponent(redisKey)}/${sec}`,
-        { method: "POST", headers, cache: "no-store" },
-      );
+      await fetch(`${url}/expire/${encodeURIComponent(redisKey)}/${sec}`, {
+        method: "POST",
+        headers,
+        cache: "no-store",
+      });
     }
     return count <= maxAttempts;
+  } catch {
+    return null;
+  }
+}
+
+/** Paylaşımlı depo: app_settings (RLS service role ile aşılır). */
+async function allowViaAppSettings(
+  key: string,
+  maxAttempts: number,
+  windowMs: number,
+): Promise<boolean | null> {
+  try {
+    const { createAdminClientSafe } = await import("@/lib/supabase/admin");
+    const admin = createAdminClientSafe();
+    if (!admin) return null;
+
+    const settingsKey = `rate_limit:${key}`.slice(0, 200);
+    const { data, error } = await admin
+      .from("app_settings")
+      .select("value")
+      .eq("key", settingsKey)
+      .maybeSingle();
+    if (error) return null;
+
+    const now = Date.now();
+    let bucket: Bucket = { count: 0, resetAt: now + windowMs };
+    if (data?.value) {
+      try {
+        const parsed = JSON.parse(String(data.value)) as Bucket;
+        if (
+          typeof parsed.count === "number" &&
+          typeof parsed.resetAt === "number"
+        ) {
+          bucket = parsed;
+        }
+      } catch {
+        /* yeni kova */
+      }
+    }
+
+    if (now >= bucket.resetAt) {
+      bucket = { count: 1, resetAt: now + windowMs };
+    } else if (bucket.count >= maxAttempts) {
+      return false;
+    } else {
+      bucket.count += 1;
+    }
+
+    const { error: writeErr } = await admin.from("app_settings").upsert({
+      key: settingsKey,
+      value: JSON.stringify(bucket),
+      updated_at: new Date().toISOString(),
+    });
+    if (writeErr) return null;
+    return true;
   } catch {
     return null;
   }
@@ -80,17 +137,18 @@ export function allowRateLimit(
   maxAttempts: number,
   windowMs: number,
 ): boolean {
-  // Senkron API koruması: Upstash yoksa bellek. Async yol allowRateLimitAsync.
   return allowMemory(key, maxAttempts, windowMs);
 }
 
-/** Tercihen paylaşımlı Redis; yoksa bellek. */
+/** Upstash → app_settings → bellek. */
 export async function allowRateLimitAsync(
   key: string,
   maxAttempts: number,
   windowMs: number,
 ): Promise<boolean> {
-  const remote = await allowViaUpstash(key, maxAttempts, windowMs);
-  if (remote != null) return remote;
+  const upstash = await allowViaUpstash(key, maxAttempts, windowMs);
+  if (upstash != null) return upstash;
+  const shared = await allowViaAppSettings(key, maxAttempts, windowMs);
+  if (shared != null) return shared;
   return allowMemory(key, maxAttempts, windowMs);
 }

@@ -1,5 +1,9 @@
 import { redirect } from "next/navigation";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
+import {
+  INVITE_ONLY_SIGNUP_SQL,
+  isInviteOnlySignupActive,
+} from "@/lib/auth-hardening";
 import { listPrimaryOwnerIds, listProfiles } from "@/lib/users";
 import { UsersManager } from "@/components/users/users-manager";
 
@@ -7,7 +11,10 @@ export default async function KullanicilarPage() {
   const profile = await getCurrentProfile();
   if (!isAdmin(profile)) redirect("/dashboard");
 
-  const users = await listProfiles();
+  const [users, inviteOnly] = await Promise.all([
+    listProfiles(),
+    isInviteOnlySignupActive(),
+  ]);
   const primaryOwnerIds = await listPrimaryOwnerIds(users);
 
   return (
@@ -23,6 +30,8 @@ export default async function KullanicilarPage() {
         users={users}
         currentUserId={profile!.id}
         primaryOwnerIds={primaryOwnerIds}
+        inviteOnlyActive={inviteOnly}
+        inviteOnlySql={INVITE_ONLY_SIGNUP_SQL}
       />
     </div>
   );

@@ -243,6 +243,7 @@ export async function inviteUserAction(
     password: parsed.data.password,
     email_confirm: true,
     user_metadata: { full_name: parsed.data.fullName },
+    app_metadata: { invited: true, invited_by: gate.profile.id },
   });
 
   if (error || !created.user) {

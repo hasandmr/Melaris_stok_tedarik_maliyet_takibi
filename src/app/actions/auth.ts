@@ -43,6 +43,7 @@ export async function loginAction(
     }
 
     const email = parsed.data.email.trim().toLowerCase();
+    // Paylaşımlı limit (app_settings / Upstash); e-posta anahtarı
     if (!(await allowRateLimitAsync(`login:${email}`, 8, 15 * 60_000))) {
       return {
         error: "Çok fazla deneme. 15 dakika sonra tekrar deneyin.",
@@ -58,6 +59,7 @@ export async function loginAction(
     if (error) {
       return { error: "E-posta veya şifre hatalı." };
     }
+    // Oturum yalnızca sunucu çerezleriyle; istemci supabase.auth yok
     return { success: "Giriş başarılı.", redirectTo: "/dashboard" };
   } catch {
     return { error: "Giriş sırasında bir hata oluştu. Tekrar deneyin." };
