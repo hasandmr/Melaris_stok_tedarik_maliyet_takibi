@@ -1,5 +1,13 @@
--- Davetsiz (açık) kayıt: Auth kullanıcısı oluşmasın.
--- Admin invite: raw_app_meta_data.invited = 'true' ile createUser.
+-- Eski dosya: app_settings oluşturmadan insert ediyordu.
+-- Güncel tam betik: 20261207234000_ensure_app_settings_and_invite_only.sql
+
+create table if not exists public.app_settings (
+  key text primary key,
+  value text not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.app_settings enable row level security;
 
 create or replace function public.handle_new_user()
 returns trigger
@@ -17,7 +25,6 @@ begin
     split_part(new.email, '@', 1)
   );
 
-  -- Panel daveti değilse kaydı reddet (aynı transaction’da Auth insert geri alınır)
   if v_invited is distinct from 'true' then
     raise exception 'PUBLIC_SIGNUP_DISABLED'
       using errcode = 'P0001',
@@ -35,7 +42,6 @@ begin
 end;
 $$;
 
--- Uygulama bayrağı: SQL uygulandı mı?
 insert into public.app_settings (key, value, updated_at)
 values ('security.invite_only_signup', '1', now())
 on conflict (key) do update

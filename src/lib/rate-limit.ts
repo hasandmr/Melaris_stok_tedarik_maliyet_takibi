@@ -2,7 +2,10 @@
  * İstek sınırı (paylaşımlı önce):
  * 1) Upstash Redis (opsiyonel)
  * 2) Supabase app_settings (service role — tüm örnekler ortak)
- * 3) Süreç içi Map (son çare)
+ * 3) Süreç içi Map yalnızca paylaşımlı depo yoksa (geçici)
+ *
+ * app_settings yoksa Kullanıcılar sayfasındaki SQL ile oluşturulur;
+ * oluşturulunca bellek fallback’e düşülmez.
  */
 type Bucket = { count: number; resetAt: number };
 

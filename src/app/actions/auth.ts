@@ -43,8 +43,16 @@ export async function loginAction(
     }
 
     const email = parsed.data.email.trim().toLowerCase();
-    // Paylaşımlı limit (app_settings / Upstash); e-posta anahtarı
-    if (!(await allowRateLimitAsync(`login:${email}`, 8, 15 * 60_000))) {
+    const { headers } = await import("next/headers");
+    const h = await headers();
+    const ip =
+      h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      h.get("x-real-ip")?.trim() ||
+      "unknown";
+    // /api/login ile aynı: e-posta + IP (paylaşımlı app_settings / Upstash)
+    if (
+      !(await allowRateLimitAsync(`login:${email}:${ip}`, 8, 15 * 60_000))
+    ) {
       return {
         error: "Çok fazla deneme. 15 dakika sonra tekrar deneyin.",
       };

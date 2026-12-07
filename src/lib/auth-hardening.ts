@@ -1,6 +1,18 @@
 import { PUBLIC_SIGNUP_DISABLED } from "@/lib/signup-policy";
 
-export const INVITE_ONLY_SIGNUP_SQL = `-- Melaris: davetsiz Auth kaydını reddet
+/**
+ * Canlıda app_settings yoksa oluşturur; davetsiz Auth kaydını reddeder.
+ * RLS açık, politika yok → yalnızca service role (uygulama sunucusu) yazar/okur.
+ */
+export const INVITE_ONLY_SIGNUP_SQL = `-- Melaris: app_settings + davetsiz Auth kaydını reddet
+create table if not exists public.app_settings (
+  key text primary key,
+  value text not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.app_settings enable row level security;
+
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -43,11 +55,12 @@ export async function isInviteOnlySignupActive(): Promise<boolean> {
     const { createAdminClientSafe } = await import("@/lib/supabase/admin");
     const admin = createAdminClientSafe();
     if (!admin) return false;
-    const { data } = await admin
+    const { data, error } = await admin
       .from("app_settings")
       .select("value")
       .eq("key", "security.invite_only_signup")
       .maybeSingle();
+    if (error) return false;
     return String(data?.value ?? "") === "1";
   } catch {
     return false;

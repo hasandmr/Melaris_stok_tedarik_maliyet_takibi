@@ -1,33 +1,26 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { loginAction, type AuthState } from "@/app/actions/auth";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
-const initial: AuthState = {};
-
+/**
+ * Giriş yalnızca POST /api/login — IP+e-posta rate limit burada.
+ * (loginAction yedek; form bu yolu kullanır.)
+ */
 export function LoginForm() {
-  const router = useRouter();
-  const [state, action, pending] = useActionState(loginAction, initial);
-
-  useEffect(() => {
-    if (state.redirectTo) {
-      router.push(state.redirectTo);
-      router.refresh();
-    }
-  }, [state.redirectTo, router]);
+  const params = useSearchParams();
+  const error = params.get("hata");
 
   return (
-    <form action={action} className="space-y-4">
-      {state.error && (
+    <form action="/api/login" method="post" className="space-y-4">
+      {error ? (
         <Alert variant="destructive">
-          <AlertDescription>{state.error}</AlertDescription>
+          <AlertDescription>{error}</AlertDescription>
         </Alert>
-      )}
+      ) : null}
       <div className="space-y-2">
         <Label htmlFor="email">E-posta</Label>
         <Input
@@ -49,8 +42,8 @@ export function LoginForm() {
           required
         />
       </div>
-      <Button type="submit" className="w-full" disabled={pending}>
-        {pending ? "Giriş yapılıyor…" : "Giriş yap"}
+      <Button type="submit" className="w-full">
+        Giriş yap
       </Button>
       <p className="text-center text-sm text-muted-foreground">
         Hesap yalnızca yönetici tarafından oluşturulur.
