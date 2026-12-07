@@ -1,12 +1,20 @@
-import {
-  listStockTracking,
-} from "@/lib/stock-tracking";
+import { listStockTracking } from "@/lib/stock-tracking";
 import { isCustomSizeRow } from "@/lib/custom-size-stock";
 import { listSuppliers } from "@/lib/suppliers";
+import { retagMisplacedCustomSizeStockAction } from "@/app/actions/stock-tracking";
 import { CustomSizeStockView } from "@/components/stock-tracking/custom-size-stock-view";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 export default async function OzelEbatStokTakibiPage() {
+  // Stok Takibi’nde kalan katalog dışı kalemleri Özel Ebat’a taşı
+  let retaggedCount = 0;
+  try {
+    const retag = await retagMisplacedCustomSizeStockAction();
+    retaggedCount = retag.retagged ?? 0;
+  } catch {
+    /* sayfa yine yüklensin */
+  }
+
   const [stock, suppliers] = await Promise.all([
     listStockTracking(10000),
     listSuppliers({ includeInactive: false }),
@@ -23,7 +31,7 @@ export default async function OzelEbatStokTakibiPage() {
         </h1>
         <p className="text-sm text-muted-foreground">
           Katalog dışı özel ölçüler · tedarikçi seçimi ve filtre · ürün adı,
-          ebat, adet, açıklama
+          ebat, adet, açıklama · kayıtlar bu sayfada kalır
         </p>
       </div>
 
@@ -41,7 +49,11 @@ export default async function OzelEbatStokTakibiPage() {
           <AlertDescription>{stock.error}</AlertDescription>
         </Alert>
       ) : (
-        <CustomSizeStockView rows={customRows} suppliers={supplierNames} />
+        <CustomSizeStockView
+          rows={customRows}
+          suppliers={supplierNames}
+          retaggedCount={retaggedCount}
+        />
       )}
     </div>
   );

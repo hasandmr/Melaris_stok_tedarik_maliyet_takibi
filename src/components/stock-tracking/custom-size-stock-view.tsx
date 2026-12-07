@@ -4,7 +4,10 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { StockTrackingItem } from "@/types/database";
-import { CUSTOM_SIZE_QUALITY } from "@/lib/custom-size-stock";
+import {
+  CUSTOM_SIZE_QUALITY,
+  displayCustomSizeNote,
+} from "@/lib/custom-size-stock";
 import { runMutation } from "@/lib/client-mutation";
 import { matchesFlexibleSearch } from "@/lib/search";
 import { Button } from "@/components/ui/button";
@@ -14,6 +17,8 @@ import { Label } from "@/components/ui/label";
 type Props = {
   rows: StockTrackingItem[];
   suppliers: string[];
+  /** Sayfa yüklenirken taşınan kalem sayısı (bilgi) */
+  retaggedCount?: number;
 };
 
 type Draft = {
@@ -35,6 +40,7 @@ const emptyDraft = (): Draft => ({
 export function CustomSizeStockView({
   rows: serverRows,
   suppliers: initialSuppliers,
+  retaggedCount = 0,
 }: Props) {
   const [pending, startTransition] = useTransition();
   const [rows, setRows] = useState(serverRows);
@@ -45,6 +51,14 @@ export function CustomSizeStockView({
   useEffect(() => {
     setRows(serverRows);
   }, [serverRows]);
+
+  useEffect(() => {
+    if (retaggedCount > 0) {
+      toast.success(
+        `${retaggedCount} kalem Stok Takibi’nden Özel ebat’a taşındı`,
+      );
+    }
+  }, [retaggedCount]);
 
   const supplierOptions = useMemo(() => {
     const set = new Set<string>([
@@ -93,12 +107,11 @@ export function CustomSizeStockView({
       return;
     }
     startTransition(async () => {
-      const res = await runMutation("saveStockTracking", {
+      const res = await runMutation("saveCustomSizeStock", {
         product_name: draft.product_name.trim(),
         size_label: draft.size_label.trim(),
         quantity: qty,
         supplier_name: draft.supplier_name.trim(),
-        quality_name: CUSTOM_SIZE_QUALITY,
         note: draft.note.trim() || null,
       });
       if (res.error) {
@@ -107,11 +120,13 @@ export function CustomSizeStockView({
       }
       toast.success(res.success ?? "Özel ebat eklendi");
       const supplier = draft.supplier_name;
+      const savedId =
+        typeof res.id === "string" && res.id ? res.id : `tmp-ozel-${Date.now()}`;
       setDraft({ ...emptyDraft(), supplier_name: supplier });
       setSupplierFilter(supplier);
       setRows((list) => [
         {
-          id: `tmp-ozel-${Date.now()}`,
+          id: savedId,
           product_name: draft.product_name.trim(),
           size_label: draft.size_label.trim(),
           quantity: qty,
@@ -125,6 +140,10 @@ export function CustomSizeStockView({
         },
         ...list,
       ]);
+      // Kalıcı kayıt için sayfayı tazeleyerek sunucu listesini al
+      window.setTimeout(() => {
+        window.location.assign("/ozel-ebat-stok-takibi");
+      }, 400);
     });
   }
 
@@ -325,7 +344,7 @@ export function CustomSizeStockView({
                     </div>
                   </td>
                   <td className="max-w-[220px] truncate p-3 text-muted-foreground">
-                    {r.note || "—"}
+                    {displayCustomSizeNote(r.note) || "—"}
                   </td>
                   <td className="p-2">
                     <Button

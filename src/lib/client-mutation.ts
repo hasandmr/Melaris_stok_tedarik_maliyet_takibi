@@ -5,6 +5,8 @@ export type MutationResult = {
   success?: string;
   inserted?: number;
   skippedExisting?: number;
+  retagged?: number;
+  id?: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   preview?: any;
 };

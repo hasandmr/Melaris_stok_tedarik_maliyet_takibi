@@ -6,6 +6,8 @@ import {
 } from "@/app/actions/orders";
 import {
   deleteStockTrackingAction,
+  retagMisplacedCustomSizeStockAction,
+  saveCustomSizeStockAction,
   saveStockTrackingAction,
   setStockTrackingQtyAction,
 } from "@/app/actions/stock-tracking";
@@ -59,6 +61,8 @@ type Result = {
   success?: string;
   inserted?: number;
   skippedExisting?: number;
+  retagged?: number;
+  id?: string;
   preview?: unknown;
 };
 type Handler = (args: unknown) => Promise<Result>;
@@ -92,6 +96,9 @@ const handlers: Record<string, Handler> = {
     });
   },
   saveStockTracking: (args) => saveStockTrackingAction(obj(args) as never),
+  saveCustomSizeStock: (args) =>
+    saveCustomSizeStockAction(obj(args) as never),
+  retagCustomSizeStock: () => retagMisplacedCustomSizeStockAction(),
   deleteStockTracking: (args) =>
     deleteStockTrackingAction(String(obj(args).id ?? "")),
   saveReturn: (args) => saveReturnTrackingAction(obj(args) as never),
