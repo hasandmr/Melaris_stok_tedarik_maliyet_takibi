@@ -291,7 +291,7 @@ export async function retagMisplacedCustomSizeStockAction(): Promise<StockTrackA
   const recentCutoff = Date.now() - 2 * 60 * 60 * 1000; // son ~2 saat (güven payı)
 
   for (let from = 0; from < 50000; from += pageSize) {
-    let { data, error } = await supabase
+    const { data, error } = await supabase
       .from("stock_tracking")
       .select("id, product_name, size_label, note, created_at")
       .range(from, from + pageSize - 1);
