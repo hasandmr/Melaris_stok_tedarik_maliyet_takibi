@@ -115,7 +115,35 @@ export async function saveStockTrackingAction(
   };
 }
 
-/** Özel ebat — quality_name zorunlu; düşürülmez. */
+/** quality_name varsa yazar; yoksa yalnızca note öneki ile işaretler. */
+async function markAsCustomSize(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  id: string,
+  note: string | null | undefined,
+  extra: Record<string, unknown> = {},
+) {
+  const markedNote = withCustomSizeNote(note);
+  const withQuality = {
+    ...extra,
+    quality_name: CUSTOM_SIZE_QUALITY,
+    note: markedNote,
+  };
+  let { error } = await supabase
+    .from("stock_tracking")
+    .update(withQuality)
+    .eq("id", id);
+  if (error && /quality_name/i.test(error.message ?? "")) {
+    const withoutQuality = { ...extra, note: markedNote };
+    ({ error } = await supabase
+      .from("stock_tracking")
+      .update(withoutQuality)
+      .eq("id", id));
+  }
+  return { error, note: markedNote };
+}
+
+/** Özel ebat — note öneki zorunlu; quality_name varsa da yazılır. */
 export async function saveCustomSizeStockAction(
   input: z.infer<typeof customSizeSchema>,
 ): Promise<StockTrackActionState> {
@@ -130,30 +158,38 @@ export async function saveCustomSizeStockAction(
   }
 
   const data = parsed.data;
-  const row: Record<string, unknown> = {
+  const markedNote = withCustomSizeNote(data.note);
+  const rowWithQuality: Record<string, unknown> = {
     product_name: data.product_name.trim(),
     size_label: data.size_label.trim(),
     quantity: data.quantity,
     supplier_name: data.supplier_name.trim(),
     quality_name: CUSTOM_SIZE_QUALITY,
-    note: withCustomSizeNote(data.note),
+    note: markedNote,
+  };
+  const rowNoteOnly: Record<string, unknown> = {
+    product_name: data.product_name.trim(),
+    size_label: data.size_label.trim(),
+    quantity: data.quantity,
+    supplier_name: data.supplier_name.trim(),
+    note: markedNote,
   };
 
   const { createClient } = await import("@/lib/supabase/server");
   const supabase = await createClient();
 
   if (data.id) {
-    const { error } = await supabase
+    let { error } = await supabase
       .from("stock_tracking")
-      .update(row)
+      .update(rowWithQuality)
       .eq("id", data.id);
+    if (error && /quality_name/i.test(error.message ?? "")) {
+      ({ error } = await supabase
+        .from("stock_tracking")
+        .update(rowNoteOnly)
+        .eq("id", data.id));
+    }
     if (error) {
-      if (/quality_name/i.test(error.message ?? "")) {
-        return {
-          error:
-            "Özel ebat için quality_name kolonu gerekli. Stok Takibi kurulum SQL’ini çalıştırın.",
-        };
-      }
       if (/unique|duplicate/i.test(error.message ?? "")) {
         return { error: "Bu ürün + ebat zaten kayıtlı." };
       }
@@ -163,38 +199,35 @@ export async function saveCustomSizeStockAction(
     return { success: "Özel ebat güncellendi.", id: data.id };
   }
 
-  const { data: inserted, error } = await supabase
+  let inserted: { id: string } | null = null;
+  let { data: ins, error } = await supabase
     .from("stock_tracking")
-    .insert({ ...row, created_by: profile.id })
-    .select("id, quality_name, note")
+    .insert({ ...rowWithQuality, created_by: profile.id })
+    .select("id")
     .maybeSingle();
 
+  if (error && /quality_name/i.test(error.message ?? "")) {
+    ({ data: ins, error } = await supabase
+      .from("stock_tracking")
+      .insert({ ...rowNoteOnly, created_by: profile.id })
+      .select("id")
+      .maybeSingle());
+  }
+
   if (error) {
-    if (/quality_name/i.test(error.message ?? "")) {
-      return {
-        error:
-          "Özel ebat için quality_name kolonu gerekli. Stok Takibi kurulum SQL’ini çalıştırın.",
-      };
-    }
     if (/unique|duplicate/i.test(error.message ?? "")) {
-      // Aynı ürün+ebat katalogda varsa özel ebat etiketine çek
       const { data: existing } = await supabase
         .from("stock_tracking")
-        .select("id, quality_name, note")
-        .eq("product_name", row.product_name as string)
-        .eq("size_label", row.size_label as string)
+        .select("id, note")
+        .eq("product_name", rowNoteOnly.product_name as string)
+        .eq("size_label", rowNoteOnly.size_label as string)
         .maybeSingle();
       if (existing?.id) {
-        const { error: uErr } = await supabase
-          .from("stock_tracking")
-          .update({
-            quality_name: CUSTOM_SIZE_QUALITY,
-            note: withCustomSizeNote(data.note),
-            supplier_name: data.supplier_name.trim(),
-            quantity: data.quantity,
-          })
-          .eq("id", existing.id);
-        if (!uErr) {
+        const marked = await markAsCustomSize(supabase, existing.id, data.note, {
+          supplier_name: data.supplier_name.trim(),
+          quantity: data.quantity,
+        });
+        if (!marked.error) {
           revalidate();
           return {
             success: "Mevcut kalem özel ebat olarak işaretlendi.",
@@ -207,19 +240,7 @@ export async function saveCustomSizeStockAction(
     return { error: error.message || "Kayıt eklenemedi." };
   }
 
-  if (
-    inserted &&
-    (inserted.quality_name ?? "").trim() !== CUSTOM_SIZE_QUALITY
-  ) {
-    await supabase
-      .from("stock_tracking")
-      .update({
-        quality_name: CUSTOM_SIZE_QUALITY,
-        note: withCustomSizeNote(data.note),
-      })
-      .eq("id", inserted.id);
-  }
-
+  inserted = ins;
   revalidate();
   return {
     success: "Özel ebat eklendi.",
@@ -228,8 +249,8 @@ export async function saveCustomSizeStockAction(
 }
 
 /**
- * Katalogda (ürün adı + ebat) karşılığı olmayan stok satırlarını
- * Özel Ebat olarak etiketler — yanlışlıkla Stok Takibi’nde kalanlar.
+ * Katalogda karşılığı olmayan (veya henüz işaretlenmemiş) stok satırlarını
+ * note önekiyle Özel Ebat olarak etiketler — quality_name kolonu olmasa da çalışır.
  */
 export async function retagMisplacedCustomSizeStockAction(): Promise<StockTrackActionState> {
   const profile = await getCurrentProfile();
@@ -258,30 +279,44 @@ export async function retagMisplacedCustomSizeStockAction(): Promise<StockTrackA
     if (data.length < pageSize) break;
   }
 
-  const toRetag: string[] = [];
+  type StockLite = {
+    id: string;
+    product_name: string | null;
+    size_label: string | null;
+    note: string | null;
+    created_at?: string | null;
+  };
+
+  const toRetag: StockLite[] = [];
+  const recentCutoff = Date.now() - 2 * 60 * 60 * 1000; // son ~2 saat (güven payı)
+
   for (let from = 0; from < 50000; from += pageSize) {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("stock_tracking")
-      .select("id, product_name, size_label, quality_name, note")
+      .select("id, product_name, size_label, note, created_at")
       .range(from, from + pageSize - 1);
+
+    // Eski istemci quality_name seçerse hata vermesin diye sade seçim kullanıyoruz
     if (error) {
       return { error: error.message || "Stok okunamadı." };
     }
-    const chunk = data ?? [];
+
+    const chunk = (data ?? []) as StockLite[];
     for (const r of chunk) {
-      const q = (r.quality_name ?? "").trim();
-      if (q === CUSTOM_SIZE_QUALITY) continue;
       const note = (r.note ?? "").trim();
-      if (note.startsWith("[Özel Ebat]")) {
-        toRetag.push(r.id as string);
-        continue;
-      }
+      if (note.startsWith("[Özel Ebat]")) continue;
+
       const key = rowKey(
         String(r.product_name ?? ""),
         String(r.size_label ?? ""),
       );
-      if (!catalogKeys.has(key)) {
-        toRetag.push(r.id as string);
+      const notInCatalog = !catalogKeys.has(key);
+      const createdMs = r.created_at ? Date.parse(r.created_at) : NaN;
+      const isRecent =
+        Number.isFinite(createdMs) && createdMs >= recentCutoff && notInCatalog;
+
+      if (notInCatalog || isRecent) {
+        toRetag.push(r);
       }
     }
     if (chunk.length < pageSize) break;
@@ -292,22 +327,9 @@ export async function retagMisplacedCustomSizeStockAction(): Promise<StockTrackA
   }
 
   let retagged = 0;
-  for (let i = 0; i < toRetag.length; i += 100) {
-    const ids = toRetag.slice(i, i + 100);
-    const { data: rows } = await supabase
-      .from("stock_tracking")
-      .select("id, note")
-      .in("id", ids);
-    for (const r of rows ?? []) {
-      const { error } = await supabase
-        .from("stock_tracking")
-        .update({
-          quality_name: CUSTOM_SIZE_QUALITY,
-          note: withCustomSizeNote(r.note as string | null),
-        })
-        .eq("id", r.id);
-      if (!error) retagged += 1;
-    }
+  for (const r of toRetag) {
+    const marked = await markAsCustomSize(supabase, r.id, r.note);
+    if (!marked.error) retagged += 1;
   }
 
   revalidate();

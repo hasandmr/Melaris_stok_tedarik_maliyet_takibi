@@ -7,6 +7,7 @@ import type { StockTrackingItem } from "@/types/database";
 import {
   CUSTOM_SIZE_QUALITY,
   displayCustomSizeNote,
+  withCustomSizeNote,
 } from "@/lib/custom-size-stock";
 import { runMutation } from "@/lib/client-mutation";
 import { matchesFlexibleSearch } from "@/lib/search";
@@ -132,7 +133,7 @@ export function CustomSizeStockView({
           quantity: qty,
           supplier_name: draft.supplier_name.trim(),
           quality_name: CUSTOM_SIZE_QUALITY,
-          note: draft.note.trim() || null,
+          note: withCustomSizeNote(draft.note.trim() || null),
           sort_order: 0,
           created_by: null,
           created_at: new Date().toISOString(),

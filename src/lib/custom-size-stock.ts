@@ -1,17 +1,15 @@
-/** Stok takibinden ayrı “Özel ebat” kalemleri — quality_name işareti. */
+/** Özel ebat işareti — note öneki (quality_name kolonu canlıda olmayabilir). */
 export const CUSTOM_SIZE_QUALITY = "Özel Ebat";
-
-/** Eski kayıtlar quality_name düşmüş olabilir; note yedek işareti. */
 export const CUSTOM_SIZE_NOTE_PREFIX = "[Özel Ebat]";
 
 export function isCustomSizeRow(row: {
   quality_name?: string | null;
   note?: string | null;
 }): boolean {
-  const q = (row.quality_name ?? "").trim();
-  if (q === CUSTOM_SIZE_QUALITY) return true;
   const note = (row.note ?? "").trim();
-  return note.startsWith(CUSTOM_SIZE_NOTE_PREFIX);
+  if (note.startsWith(CUSTOM_SIZE_NOTE_PREFIX)) return true;
+  const q = (row.quality_name ?? "").trim();
+  return q === CUSTOM_SIZE_QUALITY;
 }
 
 export function withCustomSizeNote(note: string | null | undefined): string {
