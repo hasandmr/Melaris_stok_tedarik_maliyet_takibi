@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { isSupabaseConfigured } from "@/lib/env";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { allowRateLimitAsync } from "@/lib/rate-limit";
+import { PUBLIC_SIGNUP_DISABLED } from "@/lib/signup-policy";
 
 const loginSchema = z.object({
   email: z.string().email("Geçerli bir e-posta girin"),
@@ -42,7 +43,7 @@ export async function loginAction(
     }
 
     const email = parsed.data.email.trim().toLowerCase();
-    if (!allowRateLimit(`login:${email}`, 8, 15 * 60_000)) {
+    if (!(await allowRateLimitAsync(`login:${email}`, 8, 15 * 60_000))) {
       return {
         error: "Çok fazla deneme. 15 dakika sonra tekrar deneyin.",
       };
@@ -65,13 +66,17 @@ export async function loginAction(
 
 /**
  * Açık kayıt kapalı. Hesaplar yalnızca panel → Kullanıcılar’dan oluşturulur.
- * Eski istemci çağrıları için güvenli ret.
+ * Supabase Auth’ta e-posta kaydı da Dashboard’da kapatılmalıdır; bu uygulama
+ * asla auth.signUp çağırmaz (PUBLIC_SIGNUP_DISABLED).
  */
 export async function registerAction(
   _prev: AuthState,
   _formData: FormData,
 ): Promise<AuthState> {
   void _formData;
+  if (!PUBLIC_SIGNUP_DISABLED) {
+    return { error: "Kayıt yapılandırması hatalı.", redirectTo: "/giris" };
+  }
   return {
     error:
       "Açık kayıt kapalı. Hesap için yöneticinizden Kullanıcılar menüsünden ekleme isteyin.",
@@ -130,7 +135,7 @@ export async function changeOwnPasswordAction(
       return { error: "Oturum bulunamadı. Tekrar giriş yapın." };
     }
 
-    if (!allowRateLimit(`pwd:${user.id}`, 6, 15 * 60_000)) {
+    if (!(await allowRateLimitAsync(`pwd:${user.id}`, 6, 15 * 60_000))) {
       return {
         error: "Çok fazla deneme. 15 dakika sonra tekrar deneyin.",
       };

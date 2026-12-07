@@ -548,7 +548,7 @@ const updateDatesSchema = z.object({
 /**
  * Seçili alış kalemlerinin sipariş gününü toplu taşır.
  * Saat korunur; stok miktarı değişmez.
- * Onaylı kullanıcı ve yönetici: görünen alış kalemlerinin tarihini taşıyabilir.
+ * Yönetici: tüm alış kalemleri. Onaylı kullanıcı: yalnızca kendi (created_by) kayıtları.
  */
 export async function updateOrderMovedAtAction(input: {
   ids: string[];
@@ -558,6 +558,7 @@ export async function updateOrderMovedAtAction(input: {
   if (!canAccessPanel(profile) || !profile || !isSupabaseConfigured()) {
     return { error: "Yetkisiz işlem." };
   }
+  const adminUser = isAdmin(profile);
 
   const parsed = updateDatesSchema.safeParse(input);
   if (!parsed.success) {
@@ -577,11 +578,16 @@ export async function updateOrderMovedAtAction(input: {
   const TZ = "Europe/Istanbul";
 
   const uniqueIds = [...new Set(ids)];
-  const { data: movements, error: listErr } = await db
+  let listQuery = db
     .from("stock_movements")
     .select("id, moved_at, created_by, product_name_snapshot, movement_type")
     .in("id", uniqueIds)
     .eq("movement_type", "in");
+  // Kullanıcı başka kişinin kaydını id ile güncelleyemesin
+  if (!adminUser) {
+    listQuery = listQuery.eq("created_by", profile.id);
+  }
+  const { data: movements, error: listErr } = await listQuery;
 
   if (listErr) {
     return { error: listErr.message };
@@ -608,7 +614,18 @@ export async function updateOrderMovedAtAction(input: {
   for (const id of uniqueIds) {
     const mov = found.get(id);
     if (!mov) {
-      errors.push("Kayıt bulunamadı");
+      errors.push(
+        adminUser
+          ? "Kayıt bulunamadı"
+          : "Kayıt yok veya bu kalemi düzenleme yetkiniz yok",
+      );
+      continue;
+    }
+    if (
+      !adminUser &&
+      (mov.created_by as string | null) !== profile.id
+    ) {
+      errors.push(`${mov.product_name_snapshot}: yetkisiz`);
       continue;
     }
     if (reversed.has(id)) {
@@ -627,11 +644,15 @@ export async function updateOrderMovedAtAction(input: {
       continue;
     }
 
-    const { error: uErr } = await db
+    let updateQuery = db
       .from("stock_movements")
       .update({ moved_at: movedAt })
       .eq("id", id)
       .eq("movement_type", "in");
+    if (!adminUser) {
+      updateQuery = updateQuery.eq("created_by", profile.id);
+    }
+    const { error: uErr } = await updateQuery;
     if (uErr) {
       errors.push(`${mov.product_name_snapshot}: ${uErr.message}`);
       continue;

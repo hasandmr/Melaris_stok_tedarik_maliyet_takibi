@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createServerClient } from "@supabase/ssr";
 import { isSupabaseConfigured } from "@/lib/env";
-import { allowRateLimit } from "@/lib/rate-limit";
+import { allowRateLimitAsync } from "@/lib/rate-limit";
 
 const schema = z.object({
   email: z.string().email(),
@@ -45,7 +45,11 @@ export async function POST(request: Request) {
     }
 
     const email = parsed.data.email.trim().toLowerCase();
-    if (!allowRateLimit(`login:${email}`, 8, 15 * 60_000)) {
+    const ip =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      request.headers.get("x-real-ip")?.trim() ||
+      "unknown";
+    if (!(await allowRateLimitAsync(`login:${email}:${ip}`, 8, 15 * 60_000))) {
       return redirectWithError(
         request,
         "Çok fazla deneme. 15 dakika sonra tekrar deneyin.",

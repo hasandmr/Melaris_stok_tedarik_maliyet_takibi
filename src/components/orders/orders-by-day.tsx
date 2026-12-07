@@ -36,12 +36,13 @@ function dayHeading(dayKey: string): string {
 }
 
 function canEditRow(
-  _row: ReportRow,
+  row: ReportRow,
   currentUserId: string | null,
-  _isAdminUser: boolean,
+  isAdminUser: boolean,
 ): boolean {
-  // Onaylı kullanıcı ve yönetici: listelenen alış kalemlerinin tarihini taşıyabilir
-  return Boolean(currentUserId);
+  if (!currentUserId) return false;
+  if (isAdminUser) return true;
+  return row.createdBy === currentUserId;
 }
 
 export function OrdersByDay({
@@ -116,7 +117,9 @@ export function OrdersByDay({
       <p className="text-xs text-muted-foreground">
         Bir güne ait tüm kalemleri veya seçtiklerinizi başka bir güne
         taşıyabilirsiniz
-        {isAdminUser ? " (yönetici)" : " (kullanıcı)"}.
+        {isAdminUser
+          ? " (yönetici: tüm kalemler)"
+          : " (yalnızca kendi kayıtlarınız)"}.
       </p>
       {groups.map((g, index) => {
         const editableRows = g.rows.filter((r) =>
