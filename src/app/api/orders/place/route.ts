@@ -12,6 +12,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const result = await placeOrderAction({
       note: body?.note ?? null,
+      idempotencyKey: body?.idempotencyKey ?? null,
       items: Array.isArray(body?.items) ? body.items : [],
     });
 

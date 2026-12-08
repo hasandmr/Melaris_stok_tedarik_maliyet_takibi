@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { useCart } from "@/lib/cart";
 import { normalizeCustomerName } from "@/lib/customer-name";
@@ -32,6 +32,8 @@ export function CartDrawer() {
   } = useCart();
   const [note, setNote] = useState("");
   const [pending, startTransition] = useTransition();
+  /** Başarılı olana kadar aynı anahtar — bağlantı hatasında yeniden deneme çift kayıt yapmaz */
+  const idempotencyRef = useRef<string | null>(null);
 
   function submit() {
     const missing = items.find(
@@ -41,22 +43,36 @@ export function CartDrawer() {
       toast.error(`“${missing.name}” için ad soyad girin.`);
       return;
     }
+    if (!idempotencyRef.current) {
+      idempotencyRef.current =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `k-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+    const idempotencyKey = idempotencyRef.current;
     startTransition(async () => {
-      const data = await runMutation("placeOrder", {
-        note,
-        items: items.map((i) => ({
-          productId: i.productId,
-          quantity: i.quantity,
-          unitPrice: i.unitPrice,
-          name: i.name,
-          customerName: normalizeCustomerName(i.customerName),
-        })),
-      });
+      const data = await runMutation(
+        "placeOrder",
+        {
+          note,
+          idempotencyKey,
+          items: items.map((i) => ({
+            productId: i.productId,
+            quantity: i.quantity,
+            unitPrice: i.unitPrice,
+            name: i.name,
+            customerName: normalizeCustomerName(i.customerName),
+          })),
+        },
+        { timeoutMs: 180_000 },
+      );
       if (data.error) {
         toast.error(data.error);
+        // Anahtarı koru — tekrar Onayla çift yazmaz
         return;
       }
       toast.success(data.success ?? "Sipariş alındı");
+      idempotencyRef.current = null;
       clear();
       setNote("");
       setOpen(false);

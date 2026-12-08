@@ -302,11 +302,36 @@ export function OrdersEditView({ movements, products }: Props) {
     }
 
     startTransition(async () => {
-      const res = await runMutation("saveOrderCorrections", {
-        deletes,
-        updates,
-        adds,
-      });
+      // Büyük silme setlerini parçala — proxy zaman aşımı / bağlantı hatası azaltır
+      const DELETE_CHUNK = 25;
+      if (deletes.length > DELETE_CHUNK && updates.length === 0 && adds.length === 0) {
+        let total = 0;
+        for (let i = 0; i < deletes.length; i += DELETE_CHUNK) {
+          const chunk = deletes.slice(i, i + DELETE_CHUNK);
+          const res = await runMutation(
+            "saveOrderCorrections",
+            { deletes: chunk, updates: [], adds: [] },
+            { timeoutMs: 180_000 },
+          );
+          if (res.error) {
+            toast.error(
+              `${total} silindi; devamı hata: ${res.error}. Sayfayı yenileyip kalanları tekrar deneyin.`,
+            );
+            window.location.assign("/siparislerim/duzenle");
+            return;
+          }
+          total += chunk.length;
+        }
+        toast.success(`${total} kalem silindi`);
+        window.location.assign("/siparislerim");
+        return;
+      }
+
+      const res = await runMutation(
+        "saveOrderCorrections",
+        { deletes, updates, adds },
+        { timeoutMs: 180_000 },
+      );
       if (res.error) {
         toast.error(res.error);
         return;

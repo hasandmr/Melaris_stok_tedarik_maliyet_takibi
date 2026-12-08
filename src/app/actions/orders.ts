@@ -22,6 +22,8 @@ const itemSchema = z.object({
 
 const placeSchema = z.object({
   note: z.string().trim().max(500).optional().nullable(),
+  /** Aynı tıklama/yeniden denemede çift kayıt önler */
+  idempotencyKey: z.string().trim().min(8).max(80).optional().nullable(),
   items: z
     .array(itemSchema)
     .min(1, "Sepet boş")
@@ -106,8 +108,18 @@ async function insertStockIn(params: {
   return { id: created.id as string };
 }
 
+function orderTagFromIdempotency(key: string | null | undefined): string {
+  const raw = String(key ?? "")
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .slice(0, 12)
+    .toUpperCase();
+  if (raw.length >= 8) return `SIP-${raw}`;
+  return `SIP-${Date.now().toString(36).toUpperCase()}`;
+}
+
 export async function placeOrderAction(input: {
   note?: string | null;
+  idempotencyKey?: string | null;
   items: Array<{
     productId: string;
     quantity: number;
@@ -135,13 +147,28 @@ export async function placeOrderAction(input: {
       }
     }
 
-    const orderTag = `SIP-${Date.now().toString(36).toUpperCase()}`;
+    const orderTag = orderTagFromIdempotency(parsed.data.idempotencyKey);
     const movedAt = new Date().toISOString();
 
     const { createClient } = await import("@/lib/supabase/server");
     const { createAdminClientSafe } = await import("@/lib/supabase/admin");
     const userClient = await createClient();
     const admin = createAdminClientSafe() ?? userClient;
+
+    // Aynı idempotency ile daha önce yazıldıysa tekrar insert etme
+    if (parsed.data.idempotencyKey) {
+      const { count } = await admin
+        .from("stock_movements")
+        .select("id", { count: "exact", head: true })
+        .eq("movement_type", "in")
+        .eq("created_by", profile.id)
+        .ilike("note", `%${orderTag}%`);
+      if ((count ?? 0) > 0) {
+        return {
+          success: `${orderTag} zaten kayıtlı · ${count} kalem (çift kayıt engellendi). Siparişlerim’den kontrol edin.`,
+        };
+      }
+    }
 
     let ok = 0;
     const errors: string[] = [];
@@ -333,13 +360,10 @@ export async function saveOrderCorrectionsAction(input: {
     }
 
     const qty = Number(mov.quantity) || 0;
-    const newStock = Number(product.stock_qty) - qty;
-    if (newStock < 0) {
-      errors.push(
-        `${product.name}: silince stok eksiye düşer (mevcut ${product.stock_qty})`,
-      );
-      continue;
-    }
+    // Kayıt düzeltmede (çift/hatalı giriş) stok 0 olsa da satırı sil;
+    // eksiye düşürme — 0’a sabitle (yönetici düzeltmesi).
+    const prevStock = Number(product.stock_qty) || 0;
+    const newStock = Math.max(0, prevStock - qty);
 
     const { error: uErr } = await admin
       .from("products")
@@ -347,8 +371,22 @@ export async function saveOrderCorrectionsAction(input: {
       .eq("id", product.id)
       .eq("stock_qty", product.stock_qty);
     if (uErr) {
-      errors.push(`${product.name}: stok güncellenemedi`);
-      continue;
+      // Optimistic lock çakışması: güncel stoğu alıp bir kez daha dene
+      const { data: fresh } = await admin
+        .from("products")
+        .select("stock_qty")
+        .eq("id", product.id)
+        .maybeSingle();
+      const freshStock = Number(fresh?.stock_qty) || 0;
+      const retryStock = Math.max(0, freshStock - qty);
+      const { error: uErr2 } = await admin
+        .from("products")
+        .update({ stock_qty: retryStock })
+        .eq("id", product.id);
+      if (uErr2) {
+        errors.push(`${product.name}: stok güncellenemedi`);
+        continue;
+      }
     }
 
     const { error: dErr } = await admin
@@ -358,7 +396,7 @@ export async function saveOrderCorrectionsAction(input: {
     if (dErr) {
       await admin
         .from("products")
-        .update({ stock_qty: product.stock_qty })
+        .update({ stock_qty: prevStock })
         .eq("id", product.id);
       errors.push(`${product.name}: kayıt silinemedi`);
       continue;
@@ -407,21 +445,31 @@ export async function saveOrderCorrectionsAction(input: {
         errors.push(`${mov.product_name_snapshot}: ürün yok`);
         continue;
       }
-      const newStock = Number(product.stock_qty) + delta;
-      if (newStock < 0) {
-        errors.push(
-          `${product.name}: adet düşürülünce stok eksiye düşer (mevcut ${product.stock_qty})`,
-        );
-        continue;
-      }
+      // Adet düşürmede eksiye izin verme — 0’a sabitle (düzeltme kaydı)
+      const newStock = Math.max(0, Number(product.stock_qty) + delta);
       const { error: uErr } = await admin
         .from("products")
         .update({ stock_qty: newStock })
         .eq("id", product.id)
         .eq("stock_qty", product.stock_qty);
       if (uErr) {
-        errors.push(`${product.name}: stok güncellenemedi`);
-        continue;
+        const { data: fresh } = await admin
+          .from("products")
+          .select("stock_qty")
+          .eq("id", product.id)
+          .maybeSingle();
+        const retryStock = Math.max(
+          0,
+          (Number(fresh?.stock_qty) || 0) + delta,
+        );
+        const { error: uErr2 } = await admin
+          .from("products")
+          .update({ stock_qty: retryStock })
+          .eq("id", product.id);
+        if (uErr2) {
+          errors.push(`${product.name}: stok güncellenemedi`);
+          continue;
+        }
       }
     }
 
