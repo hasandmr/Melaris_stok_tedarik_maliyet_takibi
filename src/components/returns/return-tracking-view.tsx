@@ -637,16 +637,6 @@ export function ReturnTrackingView({
           <Button
             type="button"
             size="sm"
-            variant={sortByKimden ? "default" : "outline"}
-            onClick={() => setSortByKimden((v) => !v)}
-            title="Her günün iadelerini Kimden alanına göre A→Z sırala"
-          >
-            <ArrowDownAZ className="size-4" />
-            {sortByKimden ? "Kimden A→Z" : "Kimden sırala"}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
             variant="outline"
             onClick={downloadExcel}
             disabled={filtered.length === 0}
@@ -667,6 +657,23 @@ export function ReturnTrackingView({
         </div>
       ) : (
       <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+            <Button
+              type="button"
+              size="sm"
+              variant={sortByKimden ? "default" : "outline"}
+              onClick={() => setSortByKimden((v) => !v)}
+              title="Her günün iadelerini Kimden alanına göre A→Z sırala"
+            >
+              <ArrowDownAZ className="size-4" />
+              {sortByKimden
+                ? "Kimden A→Z (açık)"
+                : "Kimden’e göre alfabetik sırala"}
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              {filtered.length} iade · {dayGroups.length} gün
+            </p>
+          </div>
           {dayGroups.map((g, index) => (
             <details
               key={g.dayKey}
