@@ -83,8 +83,21 @@ export async function listStockMovements(options?: {
 /** Depo girişleri; ters kayıtla iptal edilenleri hariç tutar. */
 export async function listActivePurchaseMovements(
   limit = 200,
+  options?: {
+    fromDate?: string;
+    toDate?: string;
+    supplierId?: string;
+    userId?: string;
+  },
 ): Promise<StockMovementRow[]> {
-  const movements = await listStockMovements({ type: "in", limit });
+  const movements = await listStockMovements({
+    type: "in",
+    limit,
+    fromDate: options?.fromDate,
+    toDate: options?.toDate,
+    supplierId: options?.supplierId,
+    userId: options?.userId,
+  });
   if (movements.length === 0 || !isSupabaseConfigured()) return movements;
 
   const { createClient } = await import("@/lib/supabase/server");

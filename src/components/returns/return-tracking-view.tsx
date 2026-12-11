@@ -4,11 +4,13 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
 import { tr } from "date-fns/locale";
+import * as XLSX from "xlsx";
 import {
   ArrowDownAZ,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Download,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -138,12 +140,19 @@ export function ReturnTrackingView({
       : `${monthKey}-01`,
   }));
   const [filter, setFilter] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [kimden, setKimden] = useState("");
   /** true: her günün satırlarını Kimden (customer_name) A→Z sırala */
   const [sortByKimden, setSortByKimden] = useState(false);
 
   useEffect(() => {
     setRows(serverRows);
-  }, [serverRows]);
+    setFromDate("");
+    setToDate("");
+    setKimden("");
+    setFilter("");
+  }, [serverRows, monthKey]);
 
   const monthIndex = Math.max(0, months.indexOf(monthKey));
   const nextCandidate = shiftMonthKey(monthKey, 1);
@@ -156,17 +165,67 @@ export function ReturnTrackingView({
     });
   }
 
+  const kimdenOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of rows) {
+      const n = r.customer_name?.trim();
+      if (n) set.add(n);
+    }
+    return [...set].sort((a, b) => a.localeCompare(b, "tr"));
+  }, [rows]);
+
   const filtered = useMemo(() => {
     const q = filter.trim().toLocaleLowerCase("tr-TR");
-    if (!q) return rows;
-    return rows.filter((r) =>
-      [r.customer_name, r.product_name, r.sizes, r.note, r.carrier]
+    return rows.filter((r) => {
+      const day = dayKeyOf(r.received_on);
+      if (fromDate && day < fromDate) return false;
+      if (toDate && day > toDate) return false;
+      if (kimden && r.customer_name.trim() !== kimden) return false;
+      if (!q) return true;
+      return [r.customer_name, r.product_name, r.sizes, r.note, r.carrier]
         .filter(Boolean)
         .join(" ")
         .toLocaleLowerCase("tr-TR")
-        .includes(q),
-    );
-  }, [rows, filter]);
+        .includes(q);
+    });
+  }, [rows, filter, fromDate, toDate, kimden]);
+
+  function downloadExcel() {
+    if (filtered.length === 0) {
+      toast.error("İndirilecek satır yok. Filtreleri gevşetin.");
+      return;
+    }
+    const header = [
+      "Tarih",
+      "Kargo",
+      "Kimden",
+      "Ürün",
+      "Ebat",
+      "Adet",
+      "Desi",
+      "Onay",
+      "Tamam",
+      "Not",
+    ];
+    const body = filtered.map((r) => [
+      dayKeyOf(r.received_on),
+      RETURN_CARRIER_LABELS[r.carrier as ReturnCarrier] ?? r.carrier,
+      r.customer_name,
+      r.product_name ?? "",
+      r.sizes ?? "",
+      Number(r.quantity) || 0,
+      r.desi ?? "",
+      r.approved ? "Evet" : "Hayır",
+      r.completed ? "Evet" : "Hayır",
+      r.note ?? "",
+    ]);
+    const sheet = XLSX.utils.aoa_to_sheet([header, ...body]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, sheet, "İade");
+    const stamp = fromDate || toDate || monthKey;
+    XLSX.writeFile(wb, `melaris-iade-${stamp}-${filtered.length}.xlsx`);
+    toast.success(`${filtered.length} satır Excel’e aktarıldı`);
+  }
 
   /** Yalnızca iadesi olan günler, yeniden eskiye. */
   const dayGroups = useMemo(() => {
@@ -525,11 +584,53 @@ export function ReturnTrackingView({
         </Button>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-3 shadow-sm">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="space-y-1">
+            <Label htmlFor="rt-from" className="text-xs">
+              Başlangıç
+            </Label>
+            <Input
+              id="rt-from"
+              type="date"
+              className="h-8 w-[11rem]"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="rt-to" className="text-xs">
+              Bitiş
+            </Label>
+            <Input
+              id="rt-to"
+              type="date"
+              className="h-8 w-[11rem]"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="rt-kimden-f" className="text-xs">
+              Kimden
+            </Label>
+            <select
+              id="rt-kimden-f"
+              className="h-8 min-w-[10rem] rounded-lg border border-input bg-transparent px-2.5 text-sm"
+              value={kimden}
+              onChange={(e) => setKimden(e.target.value)}
+            >
+              <option value="">Tümü</option>
+              {kimdenOptions.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
           <Input
-            className="max-w-sm"
-            placeholder="Bu ayda müşteri, ürün, not ara…"
+            className="h-8 max-w-xs"
+            placeholder="Ürün, not, kargo ara…"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />
@@ -541,13 +642,22 @@ export function ReturnTrackingView({
             title="Her günün iadelerini Kimden alanına göre A→Z sırala"
           >
             <ArrowDownAZ className="size-4" />
-            {sortByKimden
-              ? "Kimden A→Z (açık)"
-              : "Kimden’e göre alfabetik sırala"}
+            {sortByKimden ? "Kimden A→Z" : "Kimden sırala"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={downloadExcel}
+            disabled={filtered.length === 0}
+          >
+            <Download className="size-4" />
+            Excel ({filtered.length})
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          Sarı = iade onay · Yeşil = tamamlandı
+          Sarı = iade onay · Yeşil = tamamlandı · Excel yalnızca filtrelenmiş
+          satırları indirir
         </p>
       </div>
 

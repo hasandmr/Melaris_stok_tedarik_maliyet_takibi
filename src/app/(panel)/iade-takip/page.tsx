@@ -60,7 +60,8 @@ export default async function IadeTakipPage({
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">İade Takip</h1>
         <p className="text-sm text-muted-foreground">
-          Aylık sayfalar · yalnızca iadesi olan günler · sarı onay / yeşil tamam
+          Aylık sayfalar · tarih / kimden filtre · Excel indir · sarı onay /
+          yeşil tamam
         </p>
       </div>
       <ReturnTrackingView
