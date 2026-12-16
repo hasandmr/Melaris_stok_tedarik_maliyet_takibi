@@ -6,7 +6,8 @@
     "dev": "next dev --turbopack -H 127.0.0.1 -p 3457",
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 3457",
-    "lint": "eslint"
+    "lint": "eslint",
+    "check-env": "node scripts/check-env.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
